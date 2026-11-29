@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3
+
+- Animate Jumpy the red panda with 48 illustrated frames
+- Add freeform model creation, expressive pet motions and community STL contributions
+- Automate patch releases and verify npm and GitHub latest
+
 ## 0.8.2
 
 - Added printable models for all ten idea cards and shared solid geometry for preview and STL export.
