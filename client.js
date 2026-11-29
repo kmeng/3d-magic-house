@@ -255,6 +255,11 @@ window.__ModuleLoader__.load({
       'aiParts': '零件',
       'aiFailed': 'AI 没接上，先用本地拼装了一版',
       'aiKeywords': '关键词',
+      'aiAdjustPlaceholder': '告诉 AI 怎么改，比如"大一点""加个洞""改成蓝色"',
+      'aiAdjustSend': '修改',
+      'aiAdjusting': '正在修改…',
+      'aiAdjustDone': '已按你的要求修改',
+      'aiAdjustError': '修改失败',
       'design.fromIdea': '来自灵感卡',
       'design.ideaHint': '下面的形状和尺寸已经按这张卡预置好了，按孩子的想法随便改，改完点「用这个尺寸」就记到这件作品上。',
       'view3dExpand': '放大',
@@ -492,6 +497,11 @@ window.__ModuleLoader__.load({
       'aiParts': 'Parts',
       'aiFailed': 'The AI did not answer, so a local assembly was built',
       'aiKeywords': 'keywords',
+      'aiAdjustPlaceholder': 'Tell the AI what to change, e.g. "bigger", "add a hole", "make it blue"',
+      'aiAdjustSend': 'Adjust',
+      'aiAdjusting': 'Adjusting…',
+      'aiAdjustDone': 'Adjusted as requested',
+      'aiAdjustError': 'Adjustment failed',
       'design.fromIdea': 'From the idea card',
       'design.ideaHint': 'The shape and size below are already seeded from this card. Change them however you like, then press Use this size to store it on the project.',
       'view3dExpand': 'Expand',
@@ -644,6 +654,7 @@ window.__ModuleLoader__.load({
     var PRINTER_API = '/api/magic-house/printer'
     var DESIGN_API = '/api/magic-house/design'
     var GEOMETRY_API = '/api/magic-house/geometry'
+    var ADJUST_API = '/api/magic-house/adjust'
 
     function useGeometry(parts) {
       var key = parts === null ? null : JSON.stringify({ parts: parts.map(function (part) {
@@ -1564,6 +1575,35 @@ window.__ModuleLoader__.load({
             }, material)
           }))),
         h('p', { className: 'mh-hint' }, T('aiMaterialNote')),
+        h('div', { className: 'mh-aiRow mh-adjustRow' },
+          h(Kicker, null, T('aiAdjustSend')),
+          h('div', { className: 'mh-adjustInput' },
+            h('input', {
+              type: 'text',
+              className: 'mh-adjustField',
+              placeholder: T('aiAdjustPlaceholder'),
+              disabled: props.adjusting === true,
+              onKeyDown: function (event) {
+                if (event.key === 'Enter' && event.target.value.trim()) {
+                  props.onAdjust(event.target.value.trim())
+                  event.target.value = ''
+                }
+              },
+              ref: function (el) { adjustFieldRef.current = el }
+            }),
+            h(Button, {
+              variant: 'primary',
+              disabled: props.adjusting === true,
+              onClick: function () {
+                var input = adjustFieldRef.current
+                if (input && input.value.trim()) {
+                  props.onAdjust(input.value.trim())
+                  input.value = ''
+                }
+              }
+            }, props.adjusting ? T('aiAdjusting') : T('aiAdjustSend')))),
+        props.adjustError ? h('p', { className: 'mh-hint', style: { color: '#FF6F91' } }, props.adjustError) : null,
+        props.adjustDone ? h('p', { className: 'mh-hint', style: { color: '#4FB06D' } }, T('aiAdjustDone')) : null,
         h('div', { className: 'mh-cardActions' },
           h(Button, { variant: 'primary', disabled: !props.geometry.mesh, onClick: props.onDownload }, T('aiDownload')),
           h(Button, { onClick: props.onSave }, T('aiSave')),
@@ -2479,10 +2519,11 @@ window.__ModuleLoader__.load({
       var [spin, setSpin] = useState(null)
       var [page, setPage] = useState(storedPage())
       var [level, setLevel] = useState(0)
-      var [ai, setAi] = useState({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: null })
+      var [ai, setAi] = useState({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: null, adjusting: false, adjustError: '', adjustDone: false })
       var [petSize, setPetSize] = useState('normal')
       var lastIdea = useRef(null)
       var modelRuns = useRef(new Map())
+      var adjustFieldRef = useRef(null)
       var geometry = useGeometry(page === 'design' && ai.spec ? ai.spec.parts : null)
       var state = workshop.state
       var projects = state && Array.isArray(state.projects) ? state.projects : []
@@ -2672,6 +2713,48 @@ window.__ModuleLoader__.load({
               return project.id === ai.forId ? Object.assign({}, project, { spec: next }) : project
             })
           }
+        })
+      }
+
+      /** Adjust the current spec by a natural-language instruction. */
+      var adjustSpec = function (instruction) {
+        if (!ai.spec || ai.adjusting) return
+        setAi(Object.assign({}, ai, { adjusting: true, adjustError: '', adjustDone: false }))
+        fetch(ADJUST_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ spec: ai.spec, instruction: instruction })
+        }).then(readJson).then(function (answer) {
+          if (!answer || !answer.spec) throw new Error(T('aiAdjustError'))
+          var next = answer.spec
+          setAi(function (current) {
+            return Object.assign({}, current, {
+              spec: next,
+              source: answer.source || current.source,
+              adjusting: false,
+              adjustError: answer.error || '',
+              adjustDone: !answer.error
+            })
+          })
+          workshop.commit(function (board) {
+            var list = board.projects || []
+            return {
+              projects: list.map(function (project) {
+                return project.id === ai.forId
+                  ? Object.assign({}, project, { spec: next, specSource: answer.source === 'model' ? 'model' : project.specSource })
+                  : project
+              })
+            }
+          })
+        }).catch(function (error) {
+          setAi(function (current) {
+            return Object.assign({}, current, {
+              adjusting: false,
+              adjustError: error && error.message ? error.message : T('aiAdjustError'),
+              adjustDone: false
+            })
+          })
         })
       }
 
@@ -2945,7 +3028,11 @@ window.__ModuleLoader__.load({
                 modelRuns.current.delete(activeId)
                 setAi({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: activeId })
               },
-              onRetry: reroll
+              onRetry: reroll,
+              onAdjust: adjustSpec,
+              adjusting: ai.adjusting,
+              adjustError: ai.adjustError,
+              adjustDone: ai.adjustDone
             }),
           h(Model3DCard, {
             active: active,
@@ -3166,6 +3253,10 @@ window.__ModuleLoader__.load({
       '@keyframes mhSpin{to{transform:rotate(360deg)}}',
       '@media(prefers-reduced-motion:reduce){.mh-aiSpinner{animation:none}}',
       '.mh-aiRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.mh-adjustInput{display:flex;gap:6px;flex:1;min-width:0}',
+      '.mh-adjustField{flex:1;min-width:0;border:1px solid var(--mh-line2);background:var(--mh-surface);color:var(--mh-ink);border-radius:8px;padding:5px 10px;font:inherit;font-size:13px;line-height:18px}',
+      '.mh-adjustField:focus{border-color:var(--mh-brand);outline:none;box-shadow:0 0 0 1px var(--mh-brand)}',
+      '.mh-adjustField::placeholder{color:var(--mh-muted);font-size:12px}',
       '.mh-partChips{display:flex;gap:8px;flex-wrap:wrap}',
       '.mh-partChip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--mh-line2);background:var(--mh-surface);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;color:var(--mh-ink);cursor:pointer}',
       '.mh-partChip:hover{background:var(--mh-surface2)}',

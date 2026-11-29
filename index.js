@@ -8,6 +8,7 @@
  *   GET  /api/magic-house/ideas   → the shipped idea cards and spin words
  *   POST /api/magic-house/state   → replace the board with a validated body
  *   POST /api/magic-house/geometry → compile a printable solid for preview and STL
+ *   POST /api/magic-house/adjust  → adjust an existing spec by natural-language instruction
  *
  * The board is one small JSON file next to this package (`data/state.json`), so
  * it survives a restart and stays readable without the panel.
@@ -18,7 +19,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createPrinterLink } from './lib/printer-link.js'
-import { designFor, normalizeSpec } from './lib/design.js'
+import { adjustFor, designFor, normalizeSpec } from './lib/design.js'
 import { compileGeometry, GeometryError } from './lib/geometry.js'
 
 export const name = 'magic-house'
@@ -29,6 +30,7 @@ const ROUTES = {
   printer: '/api/magic-house/printer',
   design: '/api/magic-house/design',
   geometry: '/api/magic-house/geometry',
+  adjust: '/api/magic-house/adjust',
 }
 
 const STATE_FILE = fileURLToPath(new URL('./data/state.json', import.meta.url))
@@ -270,6 +272,14 @@ function registerRoutes(ctx, link) {
         return json(await compileGeometry(body?.parts))
       } catch (error) {
         if (error instanceof GeometryError) return json({ error: { code: error.code, message: error.message } }, 422)
+        return failure(error)
+      }
+    })
+    route(ROUTES.adjust, ['POST'], async (request) => {
+      try {
+        const body = await readJson(request)
+        return json(await adjustFor(ctx, body))
+      } catch (error) {
         return failure(error)
       }
     })
