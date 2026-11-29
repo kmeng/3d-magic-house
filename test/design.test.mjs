@@ -120,4 +120,75 @@ if (failed.source !== 'local') throw new Error('a throwing stream must fall back
 if (!String(failed.error).includes('network down')) throw new Error('the failure reason was lost')
 console.log('PASS a failing stream falls back and keeps the reason')
 
+// ── the reasoning budget trap ────────────────────────────────────────────
+// A high reasoning effort can spend the entire output budget and finish with
+// max-tokens before one visible token: the run must retry, not fall back.
+function budgetedHost() {
+  const calls = []
+  let call = 0
+  return {
+    calls,
+    get: (key) => {
+      if (key === 'llm') {
+        return {
+          resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'high' }, defaultMaxTokens: 1200 }),
+          stream: (options) => {
+            calls.push(options)
+            call += 1
+            const attemptNumber = call
+            return (async function* () {
+              yield { type: 'block-start', index: 0, blockType: 'reasoning' }
+              yield { type: 'reasoning-delta', index: 0, text: '想一想…' }
+              yield { type: 'block-end', index: 0, block: { type: 'reasoning', text: '想想' } }
+              yield { type: 'usage', usage: { inputTokens: 10, outputTokens: options.maxTokens, reasoningTokens: options.maxTokens } }
+              if (attemptNumber === 1) {
+                yield { type: 'finish', reason: { kind: 'max-tokens' } }
+                return
+              }
+              yield { type: 'block-start', index: 1, blockType: 'text' }
+              yield { type: 'text-delta', index: 1, text: '{"name":"第二次","parts":[{"shape":"cone","w":30,"d":30,"h":20}]}' }
+              yield { type: 'block-end', index: 1, block: { type: 'text', text: '' } }
+              yield { type: 'finish', reason: { kind: 'stop' } }
+            })()
+          },
+        }
+      }
+      if (key === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'fake', model: 'demo', reasoningEffort: 'high' }) }
+      return null
+    },
+  }
+}
+
+const budgeted = budgetedHost()
+const rescued = await designFor(budgeted, { idea: { title: '齿轮陀螺' } })
+if (budgeted.calls.length !== 2) throw new Error('a max-tokens answer with no text must be retried once, got ' + budgeted.calls.length)
+if (rescued.source !== 'model') throw new Error('the retry should have produced a model spec')
+if (rescued.spec.name !== '第二次') throw new Error('the retry answer was not used')
+if (budgeted.calls[0].reasoningEffort !== 'low') {
+  throw new Error('the least reasoning effort must be used, got ' + budgeted.calls[0].reasoningEffort)
+}
+if (!(budgeted.calls[1].maxTokens > budgeted.calls[0].maxTokens)) throw new Error('the retry must raise the output budget')
+console.log('PASS a reasoning-budget exhaustion is retried with a larger cap and the least effort')
+
+// ── when even the retry produces nothing, the fallback explains why ──────
+const hopeless = {
+  get: (key) => {
+    if (key === 'llm') {
+      return {
+        resolveModelInfo: async () => ({ reasoning: { efforts: [{ id: 'low' }] } }),
+        stream: () => (async function* () {
+          yield { type: 'reasoning-delta', index: 0, text: '……' }
+          yield { type: 'finish', reason: { kind: 'max-tokens' } }
+        })(),
+      }
+    }
+    if (key === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'fake', model: 'demo' }) }
+    return null
+  },
+}
+const exhausted = await designFor(hopeless, { idea: { title: '乌龟存钱罐' } })
+if (exhausted.source !== 'local') throw new Error('a hopeless model must fall back')
+if (!String(exhausted.error).includes('max-tokens')) throw new Error('the fallback must name the cause: ' + exhausted.error)
+console.log('PASS an exhausted budget falls back naming max-tokens')
+
 console.log('\nALL DESIGN CHECKS PASSED')

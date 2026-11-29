@@ -26,6 +26,7 @@ There is no accelerometer involved — macOS exposes none to a browser page — 
 Pressing **让 AI 帮我建模** on an idea card (or the idea wheel) no longer leaves the panel. It creates the project, opens **Design** and asks the host to model the idea:
 
 - The host asks the configured model for a **parametric spec** (1–4 primitives, positions, colours, material) with a strict JSON contract, validates and clamps it into the build volume, and falls back to a local composer when no model route is available or the answer is unusable. The result carries a badge saying which path ran.
+- The call uses the model's **least reasoning effort**: a chat-tuned high effort spends the whole output budget thinking and returns no text at all, which would silently degrade every model into the local composer. A `max-tokens` answer with no visible text is retried once with a much larger cap.
 ![The AI result](docs/ai.png)
 
 The parts assemble in front of you: each part grows in while a scan plane climbs the build chamber.

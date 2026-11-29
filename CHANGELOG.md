@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0
+
+- **Fixed: AI modelling silently fell back to the local composer.** The request inherited the chat's
+  reasoning effort, so the model spent the whole output budget thinking and the stream finished with
+  `max-tokens` before a single visible token — which is why every idea came back as the generic
+  "cylinder + box + sphere" statue. The generator now resolves the model's **least** reasoning effort
+  through `resolveModelInfo`, asks for a realistic output cap, and retries once with a much larger cap
+  when an answer finishes on `max-tokens` with no text. The fallback message names the cause.
+- The `magic_house` tool gains **`action="design"`**: an agent can now ask for a parametric model in
+  the conversation and get back the source (model or local), the material and every part with its
+  size, position and colour.
+
 ## 0.7.0
 
 - A **rhythm strip** under Jumpy makes the link visible: the beat pips march on every beat that moves

@@ -33,7 +33,7 @@ const IDEAS_FILE = fileURLToPath(new URL('./data/ideas.json', import.meta.url))
 const PRINTER_FILE = fileURLToPath(new URL('./data/printer.json', import.meta.url))
 
 /** Project lifecycle a child can click through in the panel. */
-const ACTIONS = ['read', 'ideas', 'printer', 'add', 'status', 'remove']
+const ACTIONS = ['read', 'ideas', 'printer', 'design', 'add', 'status', 'remove']
 const STATUSES = ['idea', 'design', 'printing', 'done']
 const SHAPES = ['box', 'cylinder', 'sphere', 'cone', 'ring']
 const CHECK_KEYS = ['plate', 'filament', 'temperature', 'firstLayer', 'tools', 'adult']
@@ -285,7 +285,7 @@ function registerRoutes(ctx, link) {
  * @param link the printer link whose read-only status this tool exposes.
  * @returns the `magic_house` tool definition.
  */
-function createTool(link) {
+function createTool(ctx, link) {
   return {
     name: 'magic_house',
     description: [
@@ -307,7 +307,7 @@ function createTool(link) {
         },
         title: {
           type: 'string',
-          description: 'add 用：作品名字，一句话，比如「会发光的恐龙」。',
+          description: 'add 用：作品名字，一句话，比如「会发光的恐龙」；design 用：想做的作品名。',
         },
         note: {
           type: 'string',
@@ -343,6 +343,32 @@ function createTool(link) {
         }
         const state = await readState()
         if (action === 'printer') return link.describe()
+        if (action === 'design') {
+          const answer = await designFor(ctx, {
+            idea: { title: string(input.title, 80) || '小家伙', tag: string(input.note, 160), steps: [] },
+            size: null,
+          })
+          if (!answer.spec) {
+            return [
+              `没有设计出来：${answer.error ?? '未知原因'}`,
+              answer.finishReason ? `finish: ${answer.finishReason}` : '',
+              answer.effort !== undefined ? `reasoningEffort: ${answer.effort ?? '未设置'}` : '',
+              answer.reasoningTokens !== undefined && answer.reasoningTokens !== null ? `reasoningTokens: ${answer.reasoningTokens}` : '',
+              answer.chunkTypes ? `chunks: ${answer.chunkTypes.join(', ')}` : '',
+            ].filter(Boolean).join('\n')
+          }
+          const lines = [
+            `来源：${answer.source === 'model' ? `模型 ${answer.model}` : '本地拼装'}`,
+            `作品：${answer.spec.name}`,
+            answer.spec.tagline === '' ? '' : `说明：${answer.spec.tagline}`,
+            `材料：${answer.spec.material}`,
+            '零件：',
+            ...answer.spec.parts.map((part, index) => (
+              `  ${index + 1}. ${part.shape} ${part.w}×${part.d}×${part.h} mm @ (${part.x}, ${part.y}, ${part.z}) ${part.color}`
+            )),
+          ].filter(line => line !== '')
+          return lines.join('\n')
+        }
         if (action === 'read') return summary(state)
         if (action === 'add') {
           const title = string(input.title, 120).trim()
@@ -403,7 +429,7 @@ function registerTool(ctx, link) {
   ctx.inject(['tools'], (scoped) => {
     const tools = scoped.get('tools')
     if (!tools || typeof tools.register !== 'function') return
-    scoped.effect(() => tools.register(createTool(link)), 'magic-house: magic_house tool')
+    scoped.effect(() => tools.register(createTool(ctx, link)), 'magic-house: magic_house tool')
   })
 }
 
