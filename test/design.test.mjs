@@ -199,4 +199,17 @@ if (exhausted.source !== 'local') throw new Error('a hopeless model must fall ba
 if (!String(exhausted.error).includes('max-tokens')) throw new Error('the fallback must name the cause: ' + exhausted.error)
 console.log('PASS an exhausted budget falls back naming max-tokens')
 
+const freeform = { idea: { id: 'freeform', title: '方形笔筒', tag: '做一个方形笔筒，壁厚 4 mm' } }
+const parts = [
+  { shape: 'box', w: 40, d: 40, h: 50 },
+  { shape: 'box', operation: 'subtract', w: 32, d: 32, h: 47, z: 4 },
+]
+const custom = await designFor(fakeHost(JSON.stringify({ parts })), freeform)
+if (custom.source !== 'model' || custom.spec.parts[0].shape !== 'box') throw new Error('freeform matched the cup template')
+for (const host of [noModel, fakeHost('{"template":"cup"}'), throwing]) {
+  const result = await designFor(host, freeform)
+  if (result.spec || !result.error) throw new Error('failed freeform must preserve the error without a substitute solid')
+}
+console.log('PASS freeform supports custom geometry even for card keywords and reports generation failures')
+
 console.log('\nALL DESIGN CHECKS PASSED')

@@ -34,6 +34,13 @@ window.__ModuleLoader__.load({
       'spinHint': '主题 + 功能 + 限制，一共可以转出几百种组合',
       'spinAi': '让 AI 帮我想',
       'ideasHeading': '灵感卡',
+      'free.heading': '描述你的模型',
+      'free.try': '填入托盘示例',
+      'free.example': '做一个 60 × 40 × 16 mm 的桌面托盘，壁厚和底厚都是 4 mm。',
+      'free.create': '按描述建模',
+      'community.heading': '社区模型',
+      'community.browse': '浏览 GitHub 作品库',
+      'community.upload': '在 GitHub 上传模型',
       'ideasHint': '● 越多越难；时间和克数只是大概的数，最后看 Bambu Studio 的切片',
       'level': '难度',
       'minutes': '分钟',
@@ -220,7 +227,7 @@ window.__ModuleLoader__.load({
       'pet.name': '跳跳',
       'pet.dancing': '跟着打印的节奏在抖',
       'pet.paused': '睡着了（打印被暂停）',
-      'pet.idle': '睡着了（打印机没在打）',
+      'pet.idle': '等你一起玩',
       'pet.tap': '戳一下',
       'pet.done': '打完啦，庆祝一下',
       'pet.dizzy': '打印机报错了，有点晕',
@@ -276,6 +283,13 @@ window.__ModuleLoader__.load({
       'spinHint': 'Subject + job + limit; hundreds of combinations',
       'spinAi': 'Let the AI think with me',
       'ideasHeading': 'Idea cards',
+      'free.heading': 'Describe your model',
+      'free.try': 'Use tray example',
+      'free.example': 'A 60 × 40 × 16 mm desk tray with 4 mm walls and base.',
+      'free.create': 'Build from description',
+      'community.heading': 'Community models',
+      'community.browse': 'Browse models on GitHub',
+      'community.upload': 'Upload a model on GitHub',
       'ideasHint': 'More dots means harder; time and grams are rough guesses, the slicer decides',
       'level': 'Level',
       'minutes': 'min',
@@ -462,7 +476,7 @@ window.__ModuleLoader__.load({
       'pet.name': 'Jumpy',
       'pet.dancing': 'Dancing to the print',
       'pet.paused': 'Asleep (print paused)',
-      'pet.idle': 'Asleep (printer idle)',
+      'pet.idle': 'Ready to play',
       'pet.tap': 'Poke me',
       'pet.done': 'Finished — celebrating',
       'pet.dizzy': 'The printer reported an error',
@@ -1871,6 +1885,7 @@ window.__ModuleLoader__.load({
       { id: 'wiggle', weight: 2, arms: 0.2, lean: 0.12, spin: 0, face: 'tongue' },
       { id: 'jump', weight: 2, arms: -1.35, lean: 0, spin: 0, face: 'o' },
       { id: 'spin', weight: 1, arms: -1.0, lean: 0, spin: 1, face: 'star' },
+      { id: 'kick', weight: 3, arms: -0.85, face: 'wink' },
       { id: 'tiptoe', weight: 1, arms: -0.45, lean: -0.1, spin: 0, face: 'happy' }
     ]
 
@@ -1878,10 +1893,11 @@ window.__ModuleLoader__.load({
      * Pick the next dance move. Fast prints favour jumps and spins, slow ones
      * favour swaying, so the dance keeps changing shape instead of looping.
      */
-    function pickMove(speed) {
+    function pickMove(speed, previous) {
       var pool = []
       for (var index = 0; index < PET_MOVES.length; index += 1) {
         var move = PET_MOVES[index]
+        if (move === previous) continue
         var weight = move.weight
         if (move.id === 'jump' || move.id === 'spin') weight = weight + speed * 3
         if (move.id === 'sway' || move.id === 'tiptoe') weight = Math.max(1, weight + (1.2 - speed) * 3)
@@ -1936,7 +1952,7 @@ window.__ModuleLoader__.load({
         var previous = { reports: snapshot.reports, progress: snapshot.progress, at: null }
         var blinkAt = 1.4
         var blinking = 0
-        var pokedAt = -10
+        var pokedAt = poking ? performance.now() / 1000 : -10
         var speed = 0.6
         var beatsPerSecond = 0
         var dance = { move: PET_MOVES[0], beatsLeft: 0 }
@@ -1977,7 +1993,7 @@ window.__ModuleLoader__.load({
               context.stroke()
               continue
             }
-            if (face === 'happy' || blinking > 0) {
+            if (face === 'happy' || (face === 'wink' && eyeSide === -1) || blinking > 0) {
               // ^ ^ eyes for a laughing face.
               context.beginPath()
               context.moveTo(eyeX - 6, eyeY + 2)
@@ -2056,15 +2072,16 @@ window.__ModuleLoader__.load({
 
         var draw = function () {
           var state = live.current
-          var pokeNow = clock - pokedAt < 1.2
+          var pokeNow = clock >= pokedAt && clock - pokedAt < 1.2
           var currentMood = petMood(state, pokeNow)
           var running = currentMood === 'dance'
           var happy = running || pokeNow || currentMood === 'cheer'
           var heat = state.heat
-          var face = pokeNow || currentMood === 'cheer' ? 'o'
+          var waving = currentMood === 'idle' && clock % 5 < 1.4
+          var face = pokeNow ? 'tongue' : currentMood === 'cheer' ? 'star'
             : currentMood === 'dizzy' ? 'flat'
               : running ? dance.move.face
-                : currentMood === 'sleepy' || currentMood === 'idle' ? 'sleep' : 'smile'
+                : currentMood === 'sleepy' ? 'sleep' : waving ? 'wink' : 'smile'
 
           context.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
           context.clearRect(0, 0, PET_BASE.width, PET_BASE.height)
@@ -2084,12 +2101,15 @@ window.__ModuleLoader__.load({
           context.fill()
 
           context.save()
-          context.translate(cx, cy)
+          var kick = running && dance.move.id === 'kick' ? Math.sin(beat * Math.PI * 2) : 0
+          context.translate(cx + kick * 9, cy)
           context.rotate(body.wobble + pose.lean + pose.spin)
 
           var tuck = Math.min(10, Math.abs(lift) * 0.45)
           var legSwing = running ? Math.sin(clock * (6 + speed * 6)) * (3 + speed * 3) : 0
           for (var legSide = -1; legSide <= 1; legSide += 2) {
+            context.save()
+            context.translate(legSide * Math.max(0, legSide * kick) * 12, -Math.max(0, legSide * kick) * 17)
             context.fillStyle = '#c9742f'
             context.strokeStyle = 'rgba(90, 48, 20, 0.35)'
             context.lineWidth = 1.5
@@ -2101,13 +2121,15 @@ window.__ModuleLoader__.load({
             context.ellipse(legSide * 15 + legSwing * legSide, radiusY + 5 - tuck, 11, 6, 0, 0, Math.PI * 2)
             context.fillStyle = '#a95c22'
             context.fill()
+            context.restore()
           }
 
           var armAngle = running ? pose.arm + Math.sin(clock * (5 + speed * 4)) * 0.25 : -0.35 + Math.sin(clock * 2) * 0.08
           for (var armSide = -1; armSide <= 1; armSide += 2) {
             context.save()
             context.translate(armSide * (radiusX - 4), 2)
-            context.rotate(armAngle * armSide)
+            var wavingArm = waving && armSide === 1 ? -1.55 + Math.sin(clock * 14) * 0.25 : armAngle
+            context.rotate(wavingArm * armSide + kick * 0.6)
             context.strokeStyle = '#c9742f'
             context.lineWidth = 9
             context.lineCap = 'round'
@@ -2182,7 +2204,7 @@ window.__ModuleLoader__.load({
               context.arc(sx, sy, 2.6 * flicker + 1, 0, Math.PI * 2)
               context.fill()
             }
-          } else {
+          } else if (currentMood === 'sleepy') {
             context.fillStyle = 'rgba(160, 178, 198, 0.75)'
             context.font = '600 12px ui-monospace, monospace'
             for (var z = 0; z < 3; z += 1) {
@@ -2257,7 +2279,7 @@ window.__ModuleLoader__.load({
           var delta = Math.min(0.05, (now - clock * 1000) / 1000 || 0.016)
           clock = now / 1000
           var state = live.current
-          var pokeNow = clock - pokedAt < 1.2
+          var pokeNow = clock >= pokedAt && clock - pokedAt < 1.2
           var currentMood = petMood(state, pokeNow)
           var running = currentMood === 'dance'
 
@@ -2286,7 +2308,7 @@ window.__ModuleLoader__.load({
               beat -= 1
               dance.beatsLeft -= 1
               if (dance.beatsLeft <= 0) {
-                dance.move = pickMove(speed)
+                dance.move = pickMove(speed, dance.move)
                 dance.beatsLeft = 3 + Math.floor(Math.random() * 5)
               }
               body.velocity -= 8 + speed * 16 + (dance.move.id === 'jump' ? 22 : 0)
@@ -2303,7 +2325,7 @@ window.__ModuleLoader__.load({
             else pose.spin += (0 - pose.spin) * Math.min(1, delta * 6)
             pose.lift = moveId === 'tiptoe' ? 6 + swing * 3 : moveId === 'jump' ? Math.abs(swing) * 10 : 0
           } else {
-            beat += delta * 0.4
+            beat = (beat + delta * 0.4) % 1
             pose.arm += (-0.35 - pose.arm) * Math.min(1, delta * 4)
             pose.lean += (0 - pose.lean) * Math.min(1, delta * 6)
             pose.spin += (0 - pose.spin) * Math.min(1, delta * 6)
@@ -2317,7 +2339,7 @@ window.__ModuleLoader__.load({
           body.wobbleVelocity += (-stiffness * body.wobble - damping * body.wobbleVelocity) * delta
           body.wobble += body.wobbleVelocity * delta
 
-          if (running || currentMood === 'cheer') {
+          if (running || currentMood === 'cheer' || currentMood === 'idle') {
             var blinkGap = 2.4 - speed * 0.9
             if (clock > blinkAt) { blinking = 0.12; blinkAt = clock + Math.max(1.1, blinkGap + Math.random() * 2) }
             if (blinking > 0) blinking -= delta
@@ -2519,6 +2541,7 @@ window.__ModuleLoader__.load({
       var printer = usePrinter()
       var [spin, setSpin] = useState(null)
       var [page, setPage] = useState(storedPage())
+      var [description, setDescription] = useState('')
       var [level, setLevel] = useState(0)
       var [ai, setAi] = useState({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: null, adjusting: false, adjustError: '', adjustDone: false })
       var [petSize, setPetSize] = useState('normal')
@@ -2647,7 +2670,7 @@ window.__ModuleLoader__.load({
           })
         }).then(readJson).then(function (answer) {
           if (run !== modelRuns.current.get(id)) return
-          if (!answer || !answer.spec) throw new Error(T('aiFailed'))
+          if (!answer || !answer.spec) throw new Error(answer && answer.error || T('aiFailed'))
           setAi(function (current) {
             return current.forId === id ? { phase: 'building', spec: answer.spec, source: answer.source || 'local',
               error: answer.error || '', selected: 0, forId: id } : current
@@ -2658,6 +2681,7 @@ window.__ModuleLoader__.load({
               projects: list.map(function (project) {
                 return project.id === id
                   ? Object.assign({}, project, {
+                    title: idea.ideaId === 'freeform' ? answer.spec.name : project.title,
                     spec: answer.spec,
                     specSource: answer.source === 'model' ? 'model' : 'local',
                     status: project.status === 'idea' ? 'design' : project.status
@@ -2913,6 +2937,24 @@ window.__ModuleLoader__.load({
       var ideasPage = function () {
         var filtered = level === 0 ? cards : cards.filter(function (card) { return card.level === level })
         return h('div', { className: 'mh-stack' },
+          h('section', { className: 'mh-card' },
+            h('h2', { className: 'mh-h2' }, h('label', { htmlFor: 'mh-description' }, T('free.heading'))),
+            h('div', { className: 'mh-cardActions' },
+              h('textarea', { id: 'mh-description', className: 'mh-input', rows: 2, maxLength: 400,
+                value: description, placeholder: T('free.example'),
+                onChange: function (event) { setDescription(event.target.value) } }),
+              h(Button, { onClick: function () { setDescription(T('free.example')) } }, T('free.try')),
+              h(Button, { variant: 'primary', disabled: !description.trim(), onClick: function () {
+                var prompt = description.trim()
+                if (prompt) startModel({ ideaId: 'freeform', title: prompt.slice(0, 32), tag: prompt })
+              } }, T('free.create')))),
+          h('section', { className: 'mh-card' },
+            h('h2', { className: 'mh-h2' }, T('community.heading')),
+            h('div', { className: 'mh-cardActions' }, ['browse', 'upload'].map(function (action) {
+              var path = action === 'upload' ? 'upload' : 'tree'
+              return h('a', { key: action, className: 'mh-btn', target: '_blank', rel: 'noopener noreferrer',
+                href: 'https://github.com/kmeng/3d-magic-house/' + path + '/main/community-models' }, T('community.' + action))
+            }))),
           h(SpinCard, {
             spin: spin,
             onSpin: doSpin,
@@ -3035,7 +3077,7 @@ window.__ModuleLoader__.load({
               adjustError: ai.adjustError,
               adjustDone: ai.adjustDone
             }),
-          h(Model3DCard, {
+          active && active.ideaId === 'freeform' && !ai.spec && ai.phase !== 'idle' ? null : h(Model3DCard, {
             active: active,
             activeId: activeId,
             spec: ai.spec,

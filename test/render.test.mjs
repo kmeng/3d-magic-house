@@ -710,5 +710,25 @@ checkPlate(afterEdit, 7, 4, [
 ])
 console.log('PASS downloaded STL contains FDE then NOVA relief, a 5 then 7 mm hole and four R4 arcs')
 
+await goTab('灵感')
+for (const [label, action] of [['浏览 GitHub 作品库', 'tree'], ['在 GitHub 上传模型', 'upload']]) {
+  const link = hosts.find(entry => entry.type === 'a' && textOf(entry) === label)
+  assert.equal(link.props.href, 'https://github.com/kmeng/3d-magic-house/' + action + '/main/community-models')
+}
+const description = '做一个有两个凹槽的长方形笔架'
+assert.equal(buttons('按描述建模')[0].props.disabled, true)
+hosts.find(entry => entry.type === 'textarea' && entry.props.id === 'mh-description')
+  .props.onChange({ target: { value: description } })
+await renderTree(root, out)
+buttons('按描述建模')[0].props.onClick()
+await renderTree(root, out)
+assert.ok(posts.some(body => body.idea?.id === 'freeform' && body.idea.tag === description))
+const latest = posts.filter(body => body.state).at(-1).state
+const custom = latest.projects.find(item => item.id === latest.activeId)
+assert.equal(custom.note, description)
+assert.equal(custom.ideaId, 'freeform')
+assert.equal(custom.specSource, 'model')
+console.log('PASS a typed description creates a new model project and community links target the contribution directory')
+
 console.log('PASS all pages:', ['总览', '灵感', '设计', '作品', '打印机'].join(' → '))
 process.exit(0)
