@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.5
+
+- Preview and save cached community STL models within Projects
+
 ## 0.8.4
 
 - Keep primary button labels readable on hover
