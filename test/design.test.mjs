@@ -1,0 +1,123 @@
+/**
+ * Checks for lib/design.js: spec validation, JSON extraction, and the design run
+ * with and without a model.
+ *
+ * Run: node test/design.test.mjs   (or `npm test`)
+ */
+const { designFor, normalizeSpec, normalizeIdea, normalizeHint, extractJson } = await import(
+  new URL('../lib/design.js', import.meta.url).href
+)
+
+// ── validation ────────────────────────────────────────────────────────────
+const spec = normalizeSpec({
+  name: '  小灯  ',
+  tagline: '底座 + 灯身',
+  material: 'petg',
+  parts: [
+    { shape: 'cylinder', w: 400, d: 70, h: 90, x: 300, y: 0, z: 999, color: 'red' },
+    { shape: 'nope', w: 10, d: 10, h: 10 },
+    null,
+    { shape: 'box', w: 30, d: 30, h: 30 },
+    { shape: 'box', w: 30, d: 30, h: 30 },
+  ],
+}, '兜底')
+if (spec.name !== '小灯') throw new Error('name was not trimmed: ' + spec.name)
+if (spec.material !== 'PETG') throw new Error('material was not upper-cased')
+if (spec.parts.length !== 3) throw new Error('invalid entries must be dropped, got ' + spec.parts.length)
+const sixParts = normalizeSpec({ parts: Array.from({ length: 6 }, () => ({ shape: 'box', w: 20, d: 20, h: 20 })) })
+if (sixParts.parts.length !== 4) throw new Error('a spec must cap at 4 parts, got ' + sixParts.parts.length)
+if (spec.parts[0].w > 240) throw new Error('oversized width was not clamped: ' + spec.parts[0].w)
+if (spec.parts[0].z > 220) throw new Error('z was not clamped: ' + spec.parts[0].z)
+if (spec.parts[0].x + spec.parts[0].w / 2 > 128.001) throw new Error('part leaves the build volume on x')
+if (spec.parts[0].color !== '#E07B39') throw new Error('a bad colour must fall back to the palette')
+if (spec.parts[1].shape !== 'box') throw new Error('an unknown shape must fall back to box')
+if (normalizeSpec({ parts: [] }) !== null) throw new Error('a spec without parts must be rejected')
+if (normalizeSpec(null) !== null) throw new Error('a null answer must be rejected')
+console.log('PASS spec validation (clamps, caps, colour and shape fallbacks, empty rejection)')
+
+// ── JSON extraction ───────────────────────────────────────────────────────
+const fenced = extractJson('好的：\n```json\n{"name":"灯","parts":[{"shape":"cylinder"}]}\n```\n希望喜欢')
+if (!fenced || fenced.name !== '灯') throw new Error('fenced JSON was not extracted')
+const braced = extractJson('前言 {"a":{"b":1}} 后记')
+if (!braced || braced.a.b !== 1) throw new Error('nested JSON was not extracted')
+const broken = extractJson('{"a": ')
+if (broken !== null) throw new Error('an incomplete object must not parse')
+if (extractJson('没有 JSON') !== null) throw new Error('prose without JSON must yield null')
+console.log('PASS json extraction (fenced, nested, incomplete, prose)')
+
+// ── the idea and size hints ───────────────────────────────────────────────
+const idea = normalizeIdea({ title: '灯罩', tag: '罩在灯串上', steps: ['a', 'b', 3, 'c', 'd', 'e', 'f'] })
+if (idea.steps.length !== 4) throw new Error('steps must cap at 4')
+if (normalizeIdea(null).title !== '小家伙') throw new Error('a missing idea needs a default title')
+if (normalizeHint({ shape: 'nope', w: 999 }) === null) throw new Error('a hint should survive a bad shape')
+if (normalizeHint(null) !== null) throw new Error('a missing hint is null')
+console.log('PASS idea and size hints')
+
+// ── no model: the local composer still answers ────────────────────────────
+const noModel = { get: () => null }
+const local = await designFor(noModel, { idea: { title: '夜光灯罩', tag: '罩在小灯串上' }, size: { shape: 'cylinder', w: 70, d: 70, h: 90 } })
+if (local.source !== 'local') throw new Error('without a model the source must be local')
+if (!local.spec || local.spec.parts.length < 2) throw new Error('the local composer produced nothing')
+if (!local.spec.parts.some(part => part.shape === 'cylinder')) throw new Error('a lamp should be built from cylinders')
+if (local.spec.material !== 'PLA') throw new Error('the local composer should default to PLA')
+console.log('PASS local fallback (lamp idea → cylinders, PLA)')
+
+const localKeychain = await designFor(noModel, { idea: { title: '名字钥匙扣', tag: '挂在书包上' } })
+if (!localKeychain.spec.parts.some(part => part.shape === 'ring')) throw new Error('a keychain should get a ring')
+console.log('PASS local fallback picks a different shape for a keychain')
+
+// ── with a model: the answer is parsed ───────────────────────────────────
+function fakeHost(answer) {
+  return {
+    get: (key) => {
+      if (key === 'llm') {
+        return {
+          stream: () => (async function* () {
+            yield { type: 'text-delta', text: answer.slice(0, 20) }
+            yield { type: 'text-delta', text: answer.slice(20) }
+            yield { type: 'finish' }
+          })(),
+        }
+      }
+      if (key === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'fake', model: 'demo' }) }
+      return null
+    },
+  }
+}
+
+const modelled = await designFor(fakeHost('```json\n{"name":"AI 小灯","material":"PETG","parts":[{"shape":"cone","w":40,"d":40,"h":30}]}\n```'), {
+  idea: { title: '灯罩' },
+})
+if (modelled.source !== 'model') throw new Error('a working model must be reported as such')
+if (modelled.model !== 'fake/demo') throw new Error('the model route was not reported')
+if (modelled.spec.name !== 'AI 小灯' || modelled.spec.parts[0].shape !== 'cone') throw new Error('the model answer was not used')
+console.log('PASS model path (streamed JSON, model route reported)')
+
+// ── a broken model answer falls back without throwing ─────────────────────
+const brokenAnswer = await designFor(fakeHost('我不太确定你想要什么'), { idea: { title: '乌龟存钱罐' } })
+if (brokenAnswer.source !== 'local') throw new Error('an unusable answer must fall back to local')
+if (!brokenAnswer.error) throw new Error('the fallback should explain itself')
+console.log('PASS a garbled answer falls back to the local composer')
+
+// ── a stream that throws ──────────────────────────────────────────────────
+const throwing = {
+  get: (key) => {
+    if (key === 'llm') {
+      return {
+        stream: () => ({
+          [Symbol.asyncIterator]() {
+            return { next: async () => { throw new Error('network down') } }
+          },
+        }),
+      }
+    }
+    if (key === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'fake', model: 'demo' }) }
+    return null
+  },
+}
+const failed = await designFor(throwing, { idea: { title: '口袋迷宫' } })
+if (failed.source !== 'local') throw new Error('a throwing stream must fall back')
+if (!String(failed.error).includes('network down')) throw new Error('the failure reason was lost')
+console.log('PASS a failing stream falls back and keeps the reason')
+
+console.log('\nALL DESIGN CHECKS PASSED')

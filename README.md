@@ -11,11 +11,22 @@ A five-step 3D-printing workshop for a child, as a [DeepSeek Harness](https://gi
 
 [中文说明 →](README.zh.md)
 
-## Doudou, the pet
+## Jumpy, the pet
 
-The overview page has a small pet. It only dances while a job is running, and every fresh report from the printer throws an extra kick, with the amplitude following how fast progress is moving. It sleeps when the printer idles or pauses, blinks, follows your pointer with its eyes, and hops when you poke it.
+The overview page is home to **Jumpy** (跳跳). It has arms, legs, eyebrows and five faces: dancing while a job runs, asleep when the printer idles, dozing when paused, dizzy with `!` over its head when the printer reports an error, and cheering with confetti when a print finishes. Every fresh report from the printer throws it an extra kick, progress moving faster shakes harder, it blinks, its eyes follow your pointer and it leaps with sparkles when you poke it. A **Bigger / Smaller** button enlarges it to 1.75×.
 
 There is no accelerometer involved — macOS exposes none to a browser page — so the shake is derived from the printer's own telemetry (state, progress, layer changes) rather than the desk's actual vibration. Motion respects `prefers-reduced-motion`.
+
+## AI modelling, colours, materials, STL
+
+Pressing **让 AI 帮我建模** on an idea card (or the idea wheel) no longer leaves the panel. It creates the project, opens **Design** and asks the host to model the idea:
+
+- The host asks the configured model for a **parametric spec** (1–4 primitives, positions, colours, material) with a strict JSON contract, validates and clamps it into the build volume, and falls back to a local composer when no model route is available or the answer is unusable. The result carries a badge saying which path ran.
+![The AI result](docs/ai.png)
+
+The parts assemble in front of you: each part grows in while a scan plane climbs the build chamber.
+- Pick a part, then pick its **colour** from the palette; pick the **material** (PLA / PETG / TPU / ABS).
+- **Download STL** writes a real binary STL of exactly those parts — drag it into Bambu Studio, choose the filament, slice and print. The model, its colours and material are stored on the project.
 
 ## Five pages, one job each
 

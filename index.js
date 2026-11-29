@@ -17,6 +17,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createPrinterLink } from './lib/printer-link.js'
+import { designFor, normalizeSpec } from './lib/design.js'
 
 export const name = 'magic-house'
 
@@ -24,6 +25,7 @@ const ROUTES = {
   state: '/api/magic-house/state',
   ideas: '/api/magic-house/ideas',
   printer: '/api/magic-house/printer',
+  design: '/api/magic-house/design',
 }
 
 const STATE_FILE = fileURLToPath(new URL('./data/state.json', import.meta.url))
@@ -105,6 +107,7 @@ export function normalizeState(input) {
       note: string(raw.note, 400),
       size: normalizeSize(raw.size),
       ideaId: string(raw.ideaId, 64) || null,
+      spec: normalizeSpec(raw.spec) === null ? null : normalizeSpec(raw.spec),
       status,
       createdAt: string(raw.createdAt, 40) || new Date().toISOString(),
       doneAt: string(raw.doneAt, 40) || null,
@@ -239,6 +242,14 @@ function registerRoutes(ctx, link) {
     route(ROUTES.ideas, ['GET'], async () => {
       try {
         return json(await readIdeas())
+      } catch (error) {
+        return failure(error)
+      }
+    })
+    route(ROUTES.design, ['POST'], async (request) => {
+      try {
+        const body = await readJson(request)
+        return json(await designFor(ctx, body))
       } catch (error) {
         return failure(error)
       }

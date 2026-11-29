@@ -209,15 +209,48 @@ const fakeFetch = async (url, init) => {
   if (method === 'POST') posts.push(JSON.parse(init.body))
   if (offline) return { ok: false, status: 404, text: async () => 'not found' }
   let body
-  if (url.includes('/ideas')) body = ideas
+  if (url.includes('/design')) body = {
+    spec: {
+      name: '抖动小灯罩',
+      tagline: '底座 + 灯身 + 顶盖',
+      material: 'PLA',
+      parts: [
+        { id: 'a', shape: 'cylinder', w: 70, d: 70, h: 8, x: 0, y: 0, z: 0, color: '#E07B39' },
+        { id: 'b', shape: 'cylinder', w: 62, d: 62, h: 80, x: 0, y: 0, z: 8, color: '#F2C14E' },
+      ],
+    },
+    source: 'model',
+  }
+  else if (url.includes('/ideas')) body = ideas
   else if (url.includes('/printer')) body = printerView
   else body = method === 'POST' ? { state: JSON.parse(init.body).state } : { state: board }
   return { ok: true, status: 200, text: async () => JSON.stringify(body) }
 }
 
 let captured = null
+const downloads = []
+class FakeBlob {
+  constructor(parts, options) {
+    this.parts = parts
+    this.size = parts.reduce((total, part) => total + (part.byteLength || part.length || 0), 0)
+    this.type = options && options.type ? options.type : ''
+  }
+}
 const sandbox = {
   console,
+  Blob: FakeBlob,
+  URL: {
+    createObjectURL: (blob) => { sandbox.__lastBlob = blob; return 'blob:fake' },
+    revokeObjectURL: () => {},
+  },
+  document: {
+    body: { appendChild() {}, removeChild() {} },
+    createElement: () => ({
+      href: '', download: '',
+      click() { this.blobSize = sandbox.__lastBlob ? sandbox.__lastBlob.size : undefined; downloads.push(this) },
+      remove() {},
+    }),
+  },
   setTimeout,
   clearTimeout,
   setInterval,
@@ -347,36 +380,19 @@ if (offline) {
   process.exit(0)
 }
 
+let view = ''
 expectAll(text, [
   ['active project in hero', '会发光的恐龙'],
   ['device connected', '已连接'],
   ['live progress ring', '63'],
   ['live state caption', '打印中'],
   ['star badge', '3'],
-  ['pet name', '抖抖'],
+  ['pet name', '跳跳'],
   ['pet dancing caption', '跟着打印的节奏在抖'],
 ], 'the live overview page')
 if ((canvasDraw.byId['magic-pet'] || 0) < 5) throw new Error('the pet never painted: ' + JSON.stringify(canvasDraw.byId))
 if ((canvasDraw.byId['magic-canvas'] || 0) !== 0) throw new Error('the overview page must not paint the 3D canvas')
 console.log('PASS overlay: five tabs, hero with the dancing pet, stats, device mini with a live ring')
-
-// ── ideas page ───────────────────────────────────────────────────────────
-let view = await goTab('灵感')
-expectAll(view, [
-  ['spinner', '创意转盘'],
-  ['first card', '名字钥匙扣'],
-  ['tenth card', '夜光灯罩'],
-  ['difficulty filter', '难度'],
-], 'the ideas page')
-
-const ask = buttons('让 AI 帮我想')
-if (ask.length < 2) throw new Error('the ideas page renders no per-card AI button')
-ask[1].props.onClick()
-if (startSessionArgs === null) throw new Error('the AI button never called uiWorkspace.startSession')
-const [, options] = startSessionArgs
-if (!options.prompt || !options.prompt.includes('名字钥匙扣')) throw new Error('the AI prompt lost the idea')
-if (options.whenDraftExists !== 'append') throw new Error('the AI handoff does not append to a draft')
-console.log('PASS ideas: cards render, the AI handoff carries the card into a new session')
 
 // ── design page ──────────────────────────────────────────────────────────
 const beforeDrawing = canvasDraw.byId['magic-canvas'] || 0
@@ -414,6 +430,65 @@ const stored = (sized.projects || []).find(project => project.size)
 if (!stored || stored.size.shape !== 'sphere' || stored.size.w !== 300) throw new Error('the size did not land on the active project')
 if (stored.status !== 'design') throw new Error('applying a size should move an idea to design, got ' + stored.status)
 console.log('PASS design: the size is stored on the active project and the stage advances')
+
+// ── ideas page ───────────────────────────────────────────────────────────
+view = await goTab('灵感')
+expectAll(view, [
+  ['spinner', '创意转盘'],
+  ['first card', '名字钥匙扣'],
+  ['tenth card', '夜光灯罩'],
+  ['difficulty filter', '难度'],
+], 'the ideas page')
+
+const ask = buttons('让 AI 帮我建模')
+if (ask.length < 2) throw new Error('the ideas page renders no per-card AI button')
+ask[1].props.onClick()
+for (let tick = 0; tick < 6; tick += 1) await new Promise(resolve => setTimeout(resolve, 0))
+await renderTree(root, out)
+view = out.join('\n')
+if (startSessionArgs !== null) throw new Error('the AI button must stay in the panel, not open a chat')
+const designCall = calls.find(([url]) => url.includes('/api/magic-house/design'))
+if (!designCall) throw new Error('the AI button never asked the host to design')
+const aiAt = view.indexOf('AI 设计好了')
+if (process.env.P2S_DEBUG === '1') console.log('DEBUG_AI', JSON.stringify(view.slice(aiAt - 40, aiAt + 260)))
+expectAll(view, [
+  ['AI result panel', 'AI 设计好了'],
+  ['model name', '抖动小灯罩'],
+  ['material chips', 'PETG'],
+  ['source badge', 'AI 生成'],
+  ['parts list', '圆柱'],
+], 'the design page after an AI run')
+const withSpec = posts.map(entry => entry.state).find(state => state && (state.projects || []).some(project => project.spec))
+if (!withSpec) throw new Error('the AI spec never reached the board')
+const specProject = withSpec.projects.find(project => project.spec)
+if (specProject.spec.parts.length !== 2) throw new Error('the stored spec lost its parts')
+if (specProject.spec.parts[0].color !== '#E07B39') throw new Error('the stored spec lost its colours')
+
+// Recolour the selected part, then switch material.
+const blue = hosts.find(entry => entry.type === 'button' && entry.props.style && entry.props.style.background === '#4D6BFE')
+if (!blue) throw new Error('no palette swatch rendered')
+blue.props.onClick()
+await renderTree(root, out)
+const recoloured = posts.at(-1).state.projects.find(project => project.spec)
+if (recoloured.spec.parts[0].color !== '#4D6BFE') throw new Error('recolouring did not reach the stored spec')
+
+const petg = hosts.find(entry => entry.type === 'button' && textOf(entry) === 'PETG')
+if (!petg) throw new Error('no material chip rendered')
+petg.props.onClick()
+await renderTree(root, out)
+if (posts.at(-1).state.projects.find(project => project.spec).spec.material !== 'PETG') {
+  throw new Error('switching material did not reach the stored spec')
+}
+
+// Export: the STL must be a well-formed binary mesh.
+const download = buttons('下载 STL')[0]
+if (!download) throw new Error('no STL download button')
+download.props.onClick()
+const stlFile = downloads[0]
+if (!stlFile || !/\.stl$/.test(stlFile.download)) throw new Error('the STL download never started')
+const stlSize = stlFile.blobSize
+if (stlSize === undefined || (stlSize - 84) % 50 !== 0 || stlSize < 500) throw new Error('the STL byte length is wrong: ' + stlSize)
+console.log('PASS ideas: the AI models in place, recolours, switches material and exports a valid STL (', stlSize, 'bytes )')
 
 // ── projects page ────────────────────────────────────────────────────────
 view = await goTab('作品')

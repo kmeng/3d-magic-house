@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0
+
+- **In-panel AI modelling.** 「让 AI 帮我建模」 on an idea card (and on the idea wheel) no longer
+  opens a chat: it creates the project, opens Design and asks the host for a parametric spec. The
+  host puts a strict JSON contract in front of the configured model, validates and clamps the answer
+  into the build volume, and falls back to a local composer when there is no model route or the answer
+  is unusable — the result says which path ran.
+- The parts **assemble in the viewport**: each part grows in while a scan plane climbs the chamber.
+- **Colour and material** per part: pick a part, pick its colour, pick PLA / PETG / TPU / ABS.
+- **Download STL** writes a real binary STL of the assembly, ready for Bambu Studio. The spec rides
+  along on the project, so reopening it shows the same model.
+- The pet is now **跳跳 / Jumpy**: arms, legs, eyebrows and five moods (dance, idle, doze, dizzy,
+  celebrate), plus a **Bigger / Smaller** button that scales it to 1.75×.
+- Fixed the ideas grid overlapping the footer (grid items had `height: 100%` inside a flex column).
+
 ## 0.4.0
 
 - Renamed to **3D 造梦工场 / 3D dream foundry** (the package id and repo stay `dsh-3d-magic-house`).

@@ -207,13 +207,36 @@ window.__ModuleLoader__.load({
       'printer.signal': '信号',
       'printer.updated': '更新于',
       'printer.source': '局域网 MQTT · 只读',
-      'pet.name': '抖抖',
+      'pet.name': '跳跳',
       'pet.dancing': '跟着打印的节奏在抖',
       'pet.paused': '睡着了（打印被暂停）',
       'pet.idle': '睡着了（打印机没在打）',
       'pet.tap': '戳一下',
+      'pet.done': '打完啦，庆祝一下',
+      'pet.dizzy': '打印机报错了，有点晕',
+      'pet.enlarge': '放大',
+      'pet.shrink': '缩小',
       'pet.hint': '抖动的强度来自打印机的状态推送：在打印才抖，进度走得越快抖得越厉害。这不是加速度计。',
       'startThis': '开始做这个',
+      'aiModel': '让 AI 帮我建模',
+      'aiThinking': 'AI 正在拆解这个想法…',
+      'aiBuilding': '正在拼装模型…',
+      'aiDone': 'AI 设计好了',
+      'aiLocal': '本地拼装',
+      'aiByModel': 'AI 生成',
+      'aiAgain': '让 AI 再改一版',
+      'aiManual': '改成手动尺寸',
+      'aiPalette': '颜色',
+      'aiSelectedPart': '选中的零件',
+      'aiMaterial': '材料',
+      'aiMaterialNote': '家里没有这种材料就选 PLA，最常用也最好打。',
+      'aiDownload': '下载 STL（直接拿去切片）',
+      'aiSave': '把这版存进清单',
+      'aiSaved': '已经存进清单',
+      'aiPrintHint': '下载后拖进 Bambu Studio，选好材料和颜色→切片→打印。',
+      'aiParts': '零件',
+      'aiFailed': 'AI 没接上，先用本地拼装了一版',
+      'aiKeywords': '关键词',
       'design.fromIdea': '来自灵感卡',
       'design.ideaHint': '下面的形状和尺寸已经按这张卡预置好了，按孩子的想法随便改，改完点「用这个尺寸」就记到这件作品上。',
       'view3dExpand': '放大',
@@ -403,13 +426,36 @@ window.__ModuleLoader__.load({
       'printer.signal': 'signal',
       'printer.updated': 'updated',
       'printer.source': 'LAN MQTT · read-only',
-      'pet.name': 'Doudou',
+      'pet.name': 'Jumpy',
       'pet.dancing': 'Dancing to the print',
       'pet.paused': 'Asleep (print paused)',
       'pet.idle': 'Asleep (printer idle)',
       'pet.tap': 'Poke me',
+      'pet.done': 'Finished — celebrating',
+      'pet.dizzy': 'The printer reported an error',
+      'pet.enlarge': 'Bigger',
+      'pet.shrink': 'Smaller',
       'pet.hint': 'The shake comes from the printer\'s own status reports: it dances only while a job runs, and harder when progress moves faster. No accelerometer involved.',
       'startThis': 'Start this one',
+      'aiModel': 'Let the AI model it',
+      'aiThinking': 'The AI is breaking down your idea…',
+      'aiBuilding': 'Assembling the model…',
+      'aiDone': 'The AI is done',
+      'aiLocal': 'built locally',
+      'aiByModel': 'AI generated',
+      'aiAgain': 'Ask the AI for another take',
+      'aiManual': 'Back to manual sizing',
+      'aiPalette': 'Colour',
+      'aiSelectedPart': 'Selected part',
+      'aiMaterial': 'Material',
+      'aiMaterialNote': 'If you do not have the material, pick PLA: the most common and the easiest to print.',
+      'aiDownload': 'Download STL (slice it)',
+      'aiSave': 'Keep this version',
+      'aiSaved': 'Saved to the board',
+      'aiPrintHint': 'Drag the STL into Bambu Studio, pick material and colour, slice, print.',
+      'aiParts': 'Parts',
+      'aiFailed': 'The AI did not answer, so a local assembly was built',
+      'aiKeywords': 'keywords',
       'design.fromIdea': 'From the idea card',
       'design.ideaHint': 'The shape and size below are already seeded from this card. Change them however you like, then press Use this size to store it on the project.',
       'view3dExpand': 'Expand',
@@ -560,6 +606,9 @@ window.__ModuleLoader__.load({
 
     // ── printer link ───────────────────────────────────────────────────────
     var PRINTER_API = '/api/magic-house/printer'
+    var DESIGN_API = '/api/magic-house/design'
+    var PALETTE = ['#E07B39', '#F2C14E', '#4FB06D', '#3DDBC4', '#4D6BFE', '#B57BFF', '#FF6F91', '#E8EAED']
+    var MATERIALS = ['PLA', 'PETG', 'TPU', 'ABS']
 
     /** Poll the Host's read-only printer snapshot while the panel is open. */
     function usePrinter() {
@@ -859,8 +908,8 @@ window.__ModuleLoader__.load({
             'aria-expanded': open
           }, open ? T('hideSteps') : T('showSteps')),
           h(Button, {
-            onClick: function () { props.onAsk(card) }
-          }, T('spinAi'))),
+            onClick: function () { props.onModel(card) }
+          }, T('aiModel'))),
         open ? h('ol', { className: 'mh-steps' }, (text.steps || []).map(function (step, index) {
           return h('li', { key: index }, step)
         })) : null)
@@ -876,7 +925,7 @@ window.__ModuleLoader__.load({
           h('h2', { className: 'mh-h2' }, T('spinHeading')),
           h('div', { className: 'mh-spinActions' },
             h(Button, { onClick: props.onSpin }, T('spin')),
-            h(Button, { variant: 'primary', disabled: !spin, onClick: props.onAsk }, T('spinAi')))),
+            h(Button, { variant: 'primary', disabled: !spin, onClick: props.onAsk }, T('aiModel')))),
         h('p', { className: 'mh-hint' }, T('spinHint')),
         h('div', { className: 'mh-chips' },
           words.map(function (pair, index) {
@@ -1150,6 +1199,11 @@ window.__ModuleLoader__.load({
       return 'rgb(' + Math.round(base[0] * value) + ',' + Math.round(base[1] * value) + ',' + Math.round(base[2] * value) + ')'
     }
 
+    function hexToRgb(hex) {
+      var value = typeof hex === 'string' && /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : 'e07b39'
+      return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)]
+    }
+
     var FILAMENT_RGB = [224, 123, 57]
     var PROGRESS_RGB = [47, 158, 143]
     var LIGHT = unit3([0.42, -0.58, 0.72])
@@ -1180,6 +1234,67 @@ window.__ModuleLoader__.load({
       for (step = -BED_HALF; step <= BED_HALF; step += 32) {
         ops.push({ kind: 'line', from: projectPoint([step, -BED_HALF, 0], camera, view), to: projectPoint([step, BED_HALF, 0], camera, view), color: 'rgba(122,132,148,0.20)', width: 1 })
         ops.push({ kind: 'line', from: projectPoint([-BED_HALF, step, 0], camera, view), to: projectPoint([BED_HALF, step, 0], camera, view), color: 'rgba(122,132,148,0.20)', width: 1 })
+      }
+
+      // Parts mode: an AI (or local) assembly, each part with its own colour and
+      // its own slice of the build animation.
+      if (Array.isArray(options.parts) && options.parts.length > 0) {
+        var appearTotal = typeof options.build === 'number' ? options.build : 1
+        var partCount = options.parts.length
+        for (var partIndex = 0; partIndex < partCount; partIndex += 1) {
+          var part = options.parts[partIndex]
+          var local = Math.max(0, Math.min(1, appearTotal * partCount - partIndex))
+          if (local <= 0) continue
+          var partFaces = meshFor(part)
+          var partOps = []
+          for (var pf = 0; pf < partFaces.length; pf += 1) {
+            var facePoints = []
+            var faceDepth = 0
+            var faceVisible = true
+            for (var pv = 0; pv < partFaces[pf].length; pv += 1) {
+              var vertex = partFaces[pf][pv]
+              var lifted = [
+                vertex[0] * (0.72 + 0.28 * local) + part.x,
+                vertex[1] * (0.72 + 0.28 * local) + part.y,
+                vertex[2] * local + part.z
+              ]
+              var projectedPart = projectPoint(lifted, camera, view)
+              if (projectedPart === null) { faceVisible = false; break }
+              facePoints.push([projectedPart.x, projectedPart.y])
+              faceDepth += projectedPart.depth
+            }
+            if (!faceVisible) continue
+            var partNormal = unit3(cross3(sub3(partFaces[pf][1], partFaces[pf][0]), sub3(partFaces[pf][2], partFaces[pf][0])))
+            var partLit = 0.5 + 0.5 * Math.max(0, dot3(partNormal, LIGHT))
+            partOps.push({
+              kind: 'poly',
+              points: facePoints,
+              depth: faceDepth / partFaces[pf].length,
+              fill: shade(hexToRgb(part.color), partLit * (0.6 + 0.4 * local)),
+              stroke: 'rgba(12,18,28,0.35)',
+              width: 1
+            })
+          }
+          partOps.sort(function (a, b) { return b.depth - a.depth })
+          for (var po = 0; po < partOps.length; po += 1) ops.push(partOps[po])
+        }
+
+        // The build sweep: a glowing plane that climbs with the assembly.
+        if (options.build !== undefined && options.build < 1) {
+          var sweepHeight = 8 + options.build * 200
+          var sweepCorners = [[-128, -128, sweepHeight], [128, -128, sweepHeight], [128, 128, sweepHeight], [-128, 128, sweepHeight]]
+          var sweepPoints = []
+          var sweepVisible = true
+          for (var sc = 0; sc < sweepCorners.length; sc += 1) {
+            var projectedSweep = projectPoint(sweepCorners[sc], camera, view)
+            if (projectedSweep === null) { sweepVisible = false; break }
+            sweepPoints.push([projectedSweep.x, projectedSweep.y])
+          }
+          if (sweepVisible) {
+            ops.push({ kind: 'poly', points: sweepPoints, fill: 'rgba(61,219,196,0.10)', stroke: 'rgba(61,219,196,0.75)', width: 1.5 })
+          }
+        }
+        return ops
       }
 
       // The designed solid, painted back to front.
@@ -1268,6 +1383,79 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Triangulate one face (a list of points) as a fan. */
+    function fanTriangles(points) {
+      const triangles = []
+      for (let index = 2; index < points.length; index += 1) {
+        triangles.push([points[0], points[index - 1], points[index]])
+      }
+      return triangles
+    }
+
+    /**
+     * Build a binary STL from the current parts, so the model a child made can be
+     * sliced right away instead of being a picture.
+     * @returns a Blob, or null when there is nothing to export.
+     */
+    function buildStl(parts) {
+      const triangles = []
+      for (const part of parts) {
+        const faces = meshFor(part)
+        for (const face of faces) {
+          const moved = face.map(point => [point[0] + part.x, point[1] + part.y, point[2] + part.z])
+          for (const triangle of fanTriangles(moved)) triangles.push(triangle)
+        }
+      }
+      if (triangles.length === 0) return null
+      const buffer = new ArrayBuffer(84 + triangles.length * 50)
+      const view = new DataView(buffer)
+      view.setUint32(80, triangles.length, true)
+      let offset = 84
+      for (const triangle of triangles) {
+        const [a, b, c] = triangle
+        const ux = b[0] - a[0]
+        const uy = b[1] - a[1]
+        const uz = b[2] - a[2]
+        const vx = c[0] - a[0]
+        const vy = c[1] - a[1]
+        const vz = c[2] - a[2]
+        let nx = uy * vz - uz * vy
+        let ny = uz * vx - ux * vz
+        let nz = ux * vy - uy * vx
+        const length = Math.hypot(nx, ny, nz) || 1
+        nx /= length
+        ny /= length
+        nz /= length
+        view.setFloat32(offset, nx, true)
+        view.setFloat32(offset + 4, ny, true)
+        view.setFloat32(offset + 8, nz, true)
+        offset += 12
+        for (const point of triangle) {
+          view.setFloat32(offset, point[0], true)
+          view.setFloat32(offset + 4, point[1], true)
+          view.setFloat32(offset + 8, point[2], true)
+          offset += 12
+        }
+        view.setUint16(offset, 0, true)
+        offset += 2
+      }
+      return new Blob([buffer], { type: 'model/stl' })
+    }
+
+    function downloadStl(spec) {
+      const blob = buildStl(spec.parts)
+      if (blob === null) return false
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = (spec.name || 'magic-house').replace(/[\\/:*?"<>|]+/g, '-') + '.stl'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(function () { URL.revokeObjectURL(url) }, 4000)
+      return true
+    }
+
     function designTitle(design) {
       return T('shape.' + design.shape) + ' ' + design.w + '×' + design.d + '×' + design.h + ' mm'
     }
@@ -1291,20 +1479,127 @@ window.__ModuleLoader__.load({
       ].join('\n')
     }
 
+    /** Status + result of one AI design run: what it made, its colours and material. */
+    function AiPanel(props) {
+      var ai = props.ai
+      var spec = ai.spec
+      if (spec === null) {
+        var label = ai.phase === 'thinking' ? T('aiThinking') : ai.phase === 'error' ? T('aiFailed') : T('aiBuilding')
+        return h('section', { className: 'mh-card mh-ai mh-aiBusy' },
+          h('div', { className: 'mh-aiHead' },
+            h('span', { className: 'mh-aiSpinner', 'aria-hidden': true }),
+            h('div', { className: 'mh-briefTitle' },
+              h(Kicker, null, T('aiModel')),
+              h('b', null, label))),
+          ai.error !== '' ? h('p', { className: 'mh-hint' }, ai.error) : null,
+          h('div', { className: 'mh-cardActions' },
+            h(Button, { onClick: props.onRetry }, T('overview.next'))))
+      }
+      var selected = typeof ai.selected === 'number' ? ai.selected : 0
+      var part = spec.parts[selected] || spec.parts[0]
+      return h('section', { className: 'mh-card mh-ai' },
+        h('div', { className: 'mh-aiHead' },
+          h('div', { className: 'mh-briefTitle' },
+            h(Kicker, null, T('aiDone')),
+            h('b', null, spec.name)),
+          h('span', { className: 'mh-pill', 'data-state': ai.source === 'model' ? 'printing' : 'idle' },
+            ai.source === 'model' ? T('aiByModel') : T('aiLocal'))),
+        spec.tagline !== '' ? h('p', { className: 'mh-hint' }, spec.tagline) : null,
+        ai.error !== '' ? h('p', { className: 'mh-hint' }, ai.error) : null,
+
+        h('div', { className: 'mh-aiRow' },
+          h(Kicker, null, T('aiParts')),
+          h('div', { className: 'mh-partChips' }, spec.parts.map(function (item, index) {
+            return h('button', {
+              key: item.id || index,
+              type: 'button',
+              className: index === selected ? 'mh-partChip mh-partChipActive' : 'mh-partChip',
+              'aria-pressed': index === selected,
+              onClick: function () { props.onSelect(index) }
+            },
+            h('span', { className: 'mh-swatch', style: { background: item.color } }),
+            h('span', null, T('shape.' + item.shape)),
+            h('span', { className: 'mh-hint mh-num' }, item.w + '×' + item.d + '×' + item.h))
+          }))),
+        h('div', { className: 'mh-aiRow' },
+          h(Kicker, null, T('aiPalette') + ' · ' + T('aiSelectedPart') + ' ' + (selected + 1)),
+          h('div', { className: 'mh-swatches' }, PALETTE.map(function (hex) {
+            return h('button', {
+              key: hex,
+              type: 'button',
+              className: part.color === hex ? 'mh-swatchBig mh-swatchActive' : 'mh-swatchBig',
+              style: { background: hex },
+              'aria-label': hex,
+              'aria-pressed': part.color === hex,
+              onClick: function () { props.onColour(hex) }
+            })
+          }))),
+        h('div', { className: 'mh-aiRow' },
+          h(Kicker, null, T('aiMaterial')),
+          h('div', { className: 'mh-chips' }, MATERIALS.map(function (material) {
+            return h('button', {
+              key: material,
+              type: 'button',
+              className: 'mh-filter',
+              'aria-pressed': spec.material === material,
+              onClick: function () { props.onMaterial(material) }
+            }, material)
+          }))),
+        h('p', { className: 'mh-hint' }, T('aiMaterialNote')),
+        h('div', { className: 'mh-cardActions' },
+          h(Button, { variant: 'primary', onClick: props.onDownload }, T('aiDownload')),
+          h(Button, { onClick: props.onSave }, T('aiSave')),
+          h(Button, { onClick: props.onReroll }, T('aiAgain')),
+          h(Button, { onClick: props.onManual }, T('aiManual'))),
+        h('p', { className: 'mh-hint' }, T('aiPrintHint')))
+    }
+
     function Model3DCard(props) {
       var [design, setDesign] = useState({ shape: 'box', w: 80, d: 60, h: 40 })
       var [camera, setCamera] = useState({ yaw: -0.85, pitch: 0.44, zoom: 1 })
       var [dragging, setDragging] = useState(false)
       var [expanded, setExpanded] = useState(false)
+      var [build, setBuild] = useState(1)
       var [tick, setTick] = useState(0)
       var canvasRef = useRef(null)
       var dragRef = useRef(null)
       var progress = typeof props.progress === 'number' ? props.progress : null
       var active = props.active || null
-      // Frame the design itself: the build volume then reads as the chamber around it.
+      // Frame whatever is being shown: one design, or the whole AI assembly.
+      var spec = props.spec || null
       var fitSpan = Math.max(20, design.w, design.d, design.h)
+      var fitZ = design.h
+      if (spec !== null && Array.isArray(spec.parts) && spec.parts.length > 0) {
+        fitSpan = 20
+        for (var partAt = 0; partAt < spec.parts.length; partAt += 1) {
+          var partBox = spec.parts[partAt]
+          fitSpan = Math.max(fitSpan, partBox.w + Math.abs(partBox.x) * 2, partBox.d + Math.abs(partBox.y) * 2)
+          fitZ = Math.max(fitZ, partBox.z + partBox.h)
+        }
+        fitSpan = Math.max(fitSpan, fitZ * 0.8)
+      }
       var distance = Math.max(300, Math.min(1100, fitSpan * 3.4)) * camera.zoom
-      var targetZ = design.h * 0.5
+      var targetZ = fitZ * 0.5
+
+      // Assembly animation: parts grow in one after another while a sweep climbs.
+      useEffect(function () {
+        if (props.phase !== 'building' || typeof requestAnimationFrame !== 'function') {
+          setBuild(props.phase === 'building' ? 0 : 1)
+          return
+        }
+        var started = 0
+        var frame = 0
+        setBuild(0)
+        var step = function step(now) {
+          if (started === 0) started = now
+          var value = Math.min(1, (now - started) / 2400)
+          setBuild(value)
+          if (value < 1) frame = requestAnimationFrame(step)
+          else if (typeof props.onBuilt === 'function') props.onBuilt()
+        }
+        frame = requestAnimationFrame(step)
+        return function () { cancelAnimationFrame(frame) }
+      }, [props.phase])
 
       useEffect(function () {
         var canvas = canvasRef.current
@@ -1322,14 +1617,17 @@ window.__ModuleLoader__.load({
         if (!context) return
         context.setTransform(ratio, 0, 0, ratio, 0, 0)
         context.clearRect(0, 0, width, height)
+        var spec = props.spec || null
         var ops = buildScene({
           view: { width: width, height: height },
           camera: { yaw: camera.yaw, pitch: camera.pitch, distance: distance, targetZ: targetZ },
           design: design,
+          parts: spec === null ? null : spec.parts,
+          build: spec === null ? 1 : build,
           progress: progress
         })
         drawOps(context, ops)
-      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, expanded, tick])
+      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, expanded, tick, props.spec, build])
 
       useEffect(function () {
         if (typeof ResizeObserver !== 'function') return
@@ -1396,6 +1694,7 @@ window.__ModuleLoader__.load({
         setCamera({ yaw: yaw, pitch: pitch, zoom: zoom })
       }
 
+      var spec = props.spec || null
       return h('div', { className: 'mh-card mh-3d' },
         h('div', {
           className: 'mh-canvasWrap mh-viewport',
@@ -1432,7 +1731,7 @@ window.__ModuleLoader__.load({
             onPointerLeave: endDrag
           })),
         h('p', { className: 'mh-hint' }, T('view3dHint')),
-        h('div', { className: 'mh-3dRow' },
+        spec === null ? h('div', { className: 'mh-3dRow' },
           h('span', { className: 'mh-hint' }, T('view3dShape')),
           h('span', { className: 'mh-seg' }, SHAPES.map(function (shape) {
             return h('button', {
@@ -1445,7 +1744,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mh-seg' },
             h('button', { type: 'button', onClick: function () { preset(-0.85, 0.44, 1) } }, T('view3dIso')),
             h('button', { type: 'button', onClick: function () { preset(-1.5707963, 0.18, 1) } }, T('view3dFront')),
-            h('button', { type: 'button', onClick: function () { preset(-1.5707963, 1.4499, 1) } }, T('view3dTop')))),
+            h('button', { type: 'button', onClick: function () { preset(-1.5707963, 1.4499, 1) } }, T('view3dTop')))) : null,
         h('div', { className: 'mh-3dRow' },
           ['w', 'd', 'h'].map(function (key, index) {
             var label = index === 0 ? T('view3dLength') : index === 1 ? T('view3dWidth') : T('view3dHeight')
@@ -1480,100 +1779,142 @@ window.__ModuleLoader__.load({
 
 
     // ── the pet ────────────────────────────────────────────────────────────
-    // Doudou is driven by real telemetry: it only dances while a job runs, and
-    // each fresh report (progress or layer moving) throws an extra kick.
-    var PET_SIZE = { width: 240, height: 176 }
+    // Jumpy dances to the printer's own telemetry: it only dances while a job
+    // runs, each fresh report throws a kick, and a poke makes it leap.
+    var PET_BASE = { width: 240, height: 176 }
+    var PET_SCALE = { normal: 1, large: 1.75 }
 
     function petSnapshot(print) {
-      if (print === null || typeof print !== 'object') return { state: 'idle', progress: null, layer: null, heat: 0 }
+      if (print === null || typeof print !== 'object') return { state: 'idle', progress: null, layer: null, heat: 0, error: 0 }
       return {
         state: typeof print.state === 'string' ? print.state : 'idle',
         progress: typeof print.progress === 'number' ? print.progress : null,
         layer: typeof print.layer === 'number' ? print.layer : null,
-        heat: typeof print.nozzle === 'number' ? Math.max(0, Math.min(1, print.nozzle / 250)) : 0
+        heat: typeof print.nozzle === 'number' ? Math.max(0, Math.min(1, print.nozzle / 250)) : 0,
+        error: typeof print.error === 'number' ? print.error : 0,
       }
+    }
+
+    /** Which face to wear: the printer's state first, a poke overrides briefly. */
+    function petMood(snapshot, poking) {
+      if (poking) return 'poke'
+      if (snapshot.error > 0) return 'dizzy'
+      if (snapshot.state === 'running') return 'dance'
+      if (snapshot.state === 'finish') return 'cheer'
+      if (snapshot.state === 'pause') return 'sleepy'
+      return 'idle'
     }
 
     function Pet(props) {
       var canvasRef = useRef(null)
       var print = props.print || null
+      var live = useRef(petSnapshot(print))
+      var [pokes, setPokes] = useState(0)
+      var [poking, setPoking] = useState(false)
+      var pokeTimer = useRef(null)
       var snapshot = petSnapshot(print)
       snapshot.reports = typeof props.reports === 'number' ? props.reports : 0
-      var live = useRef(snapshot)
-      var [pokes, setPokes] = useState(0)
-      var redraw = useRef(null)
       live.current = snapshot
-      var dancing = snapshot.state === 'running'
-      var mood = dancing ? 'dancing' : snapshot.state === 'pause' ? 'paused' : 'idle'
+      var mood = petMood(snapshot, poking)
+      var scale = PET_SCALE[props.size === 'large' ? 'large' : 'normal']
 
       useEffect(function () {
         var canvas = canvasRef.current
         if (!canvas || typeof canvas.getContext !== 'function') return
         var ratio = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)
-        var width = PET_SIZE.width
-        var height = PET_SIZE.height
+        var width = Math.round(PET_BASE.width * scale)
+        var height = Math.round(PET_BASE.height * scale)
         canvas.width = Math.round(width * ratio)
         canvas.height = Math.round(height * ratio)
         canvas.style.width = width + 'px'
         canvas.style.height = height + 'px'
         var context = canvas.getContext('2d')
         if (!context) return
-        context.setTransform(ratio, 0, 0, ratio, 0, 0)
 
         var reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
           && window.matchMedia('(prefers-reduced-motion: reduce)').matches
         var pointer = { x: 0, y: 0, inside: false }
-        var body = { offset: 0, velocity: 0, wobble: 0, wobbleVelocity: 0 }
+        var body = { offset: 0, velocity: 0, wobble: 0, wobbleVelocity: 0, spin: 0 }
+        var arm = { swing: 0, velocity: 0 }
         var clock = 0
         var beat = 0
-        var previous = { reports: live.current.reports, progress: live.current.progress }
-        var blinkAt = 1.6
+        var previous = { reports: snapshot.reports, progress: snapshot.progress }
+        var blinkAt = 1.4
         var blinking = 0
+        var pokedAt = -10
+
+        var rgb = function (value) { return value }
 
         var draw = function () {
           var state = live.current
-          var running = state.state === 'running'
-          var intensity = running ? 0.62 : state.state === 'pause' ? 0.14 : 0.06
+          var currentMood = petMood(state, clock - pokedAt < 1.2)
+          var running = currentMood === 'dance'
+          var kicking = currentMood === 'poke'
+          var happy = running || kicking || currentMood === 'cheer'
           var heat = state.heat
 
-          context.clearRect(0, 0, width, height)
+          context.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
+          context.clearRect(0, 0, PET_BASE.width, PET_BASE.height)
 
-          // Floor shadow: squashes with the body.
-          var shadowScale = 1 - Math.min(0.35, Math.abs(body.offset) / 90)
+          var cx = PET_BASE.width / 2
+          var groundY = PET_BASE.height - 18
+          var lift = body.offset
+          var squash = Math.max(-0.24, Math.min(0.24, body.velocity * 0.045))
+          var radiusX = 38 * (1 - squash * 0.5)
+          var radiusY = 36 * (1 + squash * 0.6)
+          var cy = groundY - 58 + lift
+
+          // Shadow shrinks as it leaves the ground.
+          var shadow = 1 - Math.min(0.55, Math.abs(lift) / 90)
           context.beginPath()
-          context.ellipse(width / 2, height - 26, 44 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2)
+          context.ellipse(cx, groundY + 2, 42 * shadow, 8 * shadow, 0, 0, Math.PI * 2)
           context.fillStyle = 'rgba(15, 23, 34, 0.22)'
           context.fill()
 
-          // Antenna glow follows the intensity.
-          var tipY = height - 150 + body.offset
-          context.strokeStyle = 'rgba(61, 219, 196, 0.75)'
-          context.lineWidth = 2
-          context.beginPath()
-          context.moveTo(width / 2, tipY + 16)
-          context.lineTo(width / 2, tipY + 4)
-          context.stroke()
-          context.beginPath()
-          context.arc(width / 2, tipY, 4.5, 0, Math.PI * 2)
-          context.fillStyle = running ? '#3ddbc4' : 'rgba(61, 219, 196, 0.45)'
-          context.shadowColor = 'rgba(61, 219, 196, ' + (running ? 0.75 : 0.25) + ')'
-          context.shadowBlur = running ? 14 : 6
-          context.fill()
-          context.shadowBlur = 0
-
-          var squash = Math.max(-0.22, Math.min(0.22, body.velocity * 0.05))
-          var radiusX = 36 * (1 - squash * 0.5)
-          var radiusY = 34 * (1 + squash * 0.6)
-          var cx = width / 2
-          var cy = height - 74 + body.offset
-          var tilt = body.wobble
-
           context.save()
           context.translate(cx, cy)
-          context.rotate(tilt)
+          context.rotate(body.wobble + body.spin)
 
-          // Body: a warm jelly that runs hotter with the nozzle.
-          var gradient = context.createRadialGradient(-10, -16, 6, 0, 0, 48)
+          // Legs: two stubs, tucked in while airborne.
+          var tuck = Math.min(10, Math.abs(lift) * 0.45)
+          var legSwing = happy ? Math.sin(clock * 12) * 4 : 0
+          context.fillStyle = '#c9742f'
+          context.strokeStyle = 'rgba(90, 48, 20, 0.35)'
+          context.lineWidth = 1.5
+          for (var legSide = -1; legSide <= 1; legSide += 2) {
+            context.beginPath()
+            context.ellipse(legSide * 15 + legSwing * legSide, radiusY - 4 - tuck, 9, 12, 0, 0, Math.PI * 2)
+            context.fill()
+            context.stroke()
+            context.beginPath()
+            context.ellipse(legSide * 15 + legSwing * legSide, radiusY + 5 - tuck, 11, 6, 0, 0, Math.PI * 2)
+            context.fillStyle = '#a95c22'
+            context.fill()
+            context.fillStyle = '#c9742f'
+          }
+
+          // Arms: rotate out from the shoulder, swinging with the beat.
+          var armAngle = kicking ? -1.15 : happy ? -0.5 + Math.sin(clock * 10) * 0.35 : 0.25 + Math.sin(clock * 2) * 0.06
+          for (var armSide = -1; armSide <= 1; armSide += 2) {
+            context.save()
+            context.translate(armSide * (radiusX - 4), 2)
+            context.rotate(armAngle * armSide)
+            context.strokeStyle = '#c9742f'
+            context.lineWidth = 9
+            context.lineCap = 'round'
+            context.beginPath()
+            context.moveTo(0, 0)
+            context.lineTo(armSide * 16, 14)
+            context.stroke()
+            context.beginPath()
+            context.arc(armSide * 16, 14, 5.5, 0, Math.PI * 2)
+            context.fillStyle = '#e98a3f'
+            context.fill()
+            context.restore()
+          }
+
+          // Body.
+          var gradient = context.createRadialGradient(-10, -16, 6, 0, 0, 50)
           gradient.addColorStop(0, heat > 0.55 ? '#ffc281' : '#f6b678')
           gradient.addColorStop(1, heat > 0.55 ? '#e0662b' : '#c9742f')
           context.beginPath()
@@ -1584,28 +1925,66 @@ window.__ModuleLoader__.load({
           context.lineWidth = 1.5
           context.stroke()
 
-          // Belly.
           context.beginPath()
-          context.ellipse(0, 9, radiusX * 0.6, radiusY * 0.52, 0, 0, Math.PI * 2)
-          context.fillStyle = 'rgba(255, 240, 224, 0.55)'
+          context.ellipse(0, 10, radiusX * 0.62, radiusY * 0.5, 0, 0, Math.PI * 2)
+          context.fillStyle = 'rgba(255, 240, 224, 0.5)'
           context.fill()
 
           // Ears.
           context.fillStyle = '#c9742f'
-          context.beginPath()
-          context.ellipse(-24, -30, 7, 10, -0.35, 0, Math.PI * 2)
-          context.fill()
-          context.beginPath()
-          context.ellipse(24, -30, 7, 10, 0.35, 0, Math.PI * 2)
-          context.fill()
+          for (var earSide = -1; earSide <= 1; earSide += 2) {
+            context.beginPath()
+            context.ellipse(earSide * 25, -32, 7, 10, earSide * 0.35, 0, Math.PI * 2)
+            context.fill()
+          }
 
-          // Eyes: they follow the pointer, and blink on their own.
+          // Antenna.
+          context.strokeStyle = 'rgba(61, 219, 196, 0.75)'
+          context.lineWidth = 2
+          context.beginPath()
+          context.moveTo(0, -radiusY)
+          context.lineTo(0, -radiusY - 12)
+          context.stroke()
+          context.beginPath()
+          context.arc(0, -radiusY - 16, 4.5, 0, Math.PI * 2)
+          context.fillStyle = running || kicking ? '#3ddbc4' : 'rgba(61, 219, 196, 0.45)'
+          context.shadowColor = 'rgba(61, 219, 196, ' + (running || kicking ? 0.75 : 0.25) + ')'
+          context.shadowBlur = running || kicking ? 14 : 6
+          context.fill()
+          context.shadowBlur = 0
+
+          // Face.
           var lookX = pointer.inside ? Math.max(-3, Math.min(3, pointer.x * 4)) : 0
           var lookY = pointer.inside ? Math.max(-2, Math.min(2, pointer.y * 3)) : 0
-          var asleep = !running && state.state !== 'pause'
-          for (var side = -1; side <= 1; side += 2) {
-            var eyeX = side * 12
-            var eyeY = -6
+          var asleep = currentMood === 'idle' || currentMood === 'sleepy'
+          var dizzy = currentMood === 'dizzy'
+
+          // Brows: angled by mood.
+          context.strokeStyle = '#5a3014'
+          context.lineWidth = 2
+          context.lineCap = 'round'
+          for (var browSide = -1; browSide <= 1; browSide += 2) {
+            var browY = -16 + (kicking ? -3 : currentMood === 'cheer' ? -2 : 0)
+            context.beginPath()
+            context.moveTo(browSide * 8, browY)
+            context.lineTo(browSide * 16, browY + (dizzy ? -3 : kicking ? -1 : 1) * browSide)
+            context.stroke()
+          }
+
+          for (var eyeSide = -1; eyeSide <= 1; eyeSide += 2) {
+            var eyeX = eyeSide * 11
+            var eyeY = -4
+            if (dizzy) {
+              context.strokeStyle = '#2b1a0e'
+              context.lineWidth = 2
+              context.beginPath()
+              context.moveTo(eyeX - 5, eyeY - 5)
+              context.lineTo(eyeX + 5, eyeY + 5)
+              context.moveTo(eyeX + 5, eyeY - 5)
+              context.lineTo(eyeX - 5, eyeY + 5)
+              context.stroke()
+              continue
+            }
             if (blinking > 0 || asleep) {
               context.strokeStyle = '#3a2416'
               context.lineWidth = 2
@@ -1616,58 +1995,74 @@ window.__ModuleLoader__.load({
               continue
             }
             context.beginPath()
-            context.arc(eyeX, eyeY, 6.5, 0, Math.PI * 2)
+            context.arc(eyeX, eyeY, 9 > radiusX * 0.3 ? radiusX * 0.28 : 8, 0, Math.PI * 2)
             context.fillStyle = '#fffaf3'
             context.fill()
             context.beginPath()
-            context.arc(eyeX + lookX, eyeY + lookY, 3.4, 0, Math.PI * 2)
+            context.arc(eyeX + lookX, eyeY + lookY, 3.6, 0, Math.PI * 2)
             context.fillStyle = '#2b1a0e'
             context.fill()
           }
 
-          // Mouth: a happy gasp while dancing.
+          // Mouth: the loudest expression of the lot.
           context.strokeStyle = '#3a2416'
-          context.lineWidth = 1.8
+          context.lineWidth = 2
           context.beginPath()
-          if (running) {
-            context.arc(0, 12, 5, 0, Math.PI * 2)
+          if (kicking || currentMood === 'cheer') {
+            context.arc(0, 12, 8, 0, Math.PI * 2)
+            context.fillStyle = 'rgba(58, 36, 22, 0.8)'
+            context.fill()
+            context.beginPath()
+            context.ellipse(0, 15, 4.5, 3, 0, 0, Math.PI * 2)
+            context.fillStyle = 'rgba(232, 106, 120, 0.9)'
+            context.fill()
+          } else if (running) {
+            context.arc(0, 10, 6, 0, Math.PI * 2)
             context.fillStyle = 'rgba(58, 36, 22, 0.75)'
             context.fill()
+          } else if (currentMood === 'sleepy') {
+            context.arc(0, 13, 4, 0.3, Math.PI - 0.3)
+            context.stroke()
+          } else if (asleep) {
+            context.arc(0, 10, 7, 0.25, Math.PI - 0.25)
+            context.stroke()
           } else {
-            context.arc(0, 8, 7, 0.25, Math.PI - 0.25)
+            context.arc(0, 9, 6, 0.15, Math.PI - 0.15)
             context.stroke()
           }
 
           // Cheeks.
           context.fillStyle = 'rgba(214, 92, 60, 0.35)'
-          context.beginPath()
-          context.ellipse(-22, 8, 6, 4, 0, 0, Math.PI * 2)
-          context.fill()
-          context.beginPath()
-          context.ellipse(22, 8, 6, 4, 0, 0, Math.PI * 2)
-          context.fill()
+          for (var cheekSide = -1; cheekSide <= 1; cheekSide += 2) {
+            context.beginPath()
+            context.ellipse(cheekSide * 23, 8, 6.5, 4, 0, 0, Math.PI * 2)
+            context.fill()
+          }
           context.restore()
 
-          // Sparkles while it dances.
-          if (running) {
-            for (var spark = 0; spark < 3; spark += 1) {
-              var angle = clock * (1.4 + spark * 0.5) + spark * 2.1
-              var radius = 58 + spark * 9
+          // Emotes around the head.
+          if (dizzy) {
+            context.fillStyle = 'rgba(212, 167, 44, 0.9)'
+            context.font = '600 14px ui-monospace, monospace'
+            context.fillText('!', cx + 40, cy - 40)
+          } else if (running || kicking) {
+            for (var spark = 0; spark < 4; spark += 1) {
+              var angle = clock * (1.3 + spark * 0.45) + spark * 1.9
+              var radius = 56 + spark * 8
               var sx = cx + Math.cos(angle) * radius
-              var sy = cy + Math.sin(angle * 1.3) * (radius * 0.55)
+              var sy = cy + Math.sin(angle * 1.25) * (radius * 0.6)
               var flicker = 0.35 + 0.65 * Math.abs(Math.sin(clock * 3 + spark))
-              context.fillStyle = 'rgba(61, 219, 196, ' + (0.5 * flicker) + ')'
+              context.fillStyle = 'rgba(61, 219, 196, ' + (0.55 * flicker) + ')'
               context.beginPath()
-              context.arc(sx, sy, 2.4 * flicker + 1, 0, Math.PI * 2)
+              context.arc(sx, sy, 2.6 * flicker + 1, 0, Math.PI * 2)
               context.fill()
             }
           } else {
-            // Zzz.
             context.fillStyle = 'rgba(160, 178, 198, 0.75)'
-            context.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace'
+            context.font = '600 12px ui-monospace, monospace'
             for (var z = 0; z < 3; z += 1) {
-              var zy = cy - 44 - z * 14 - ((clock * 10 + z * 6) % 14)
-              context.fillText('z', cx + 44 + z * 7, zy)
+              var zy = cy - 46 - z * 13 - ((clock * 9 + z * 5) % 12)
+              context.fillText('z', cx + 42 + z * 7, zy)
             }
           }
         }
@@ -1676,10 +2071,10 @@ window.__ModuleLoader__.load({
           var delta = Math.min(0.05, (now - clock * 1000) / 1000 || 0.016)
           clock = now / 1000
           var state = live.current
-          var running = state.state === 'running'
+          var currentMood = petMood(state, clock - pokedAt < 1.2)
+          var running = currentMood === 'dance'
           var target = running ? 0.62 : state.state === 'pause' ? 0.14 : 0.06
 
-          // Each new report from the printer is a kick; progress moving adds more.
           if (state.reports !== previous.reports) {
             var gained = state.progress !== null && previous.progress !== null ? state.progress - previous.progress : 0
             var kick = 26 + Math.max(0, Math.min(30, gained * 6))
@@ -1689,48 +2084,51 @@ window.__ModuleLoader__.load({
             previous.progress = state.progress
           }
 
-          // A steady rumble while printing.
-          if (running) {
+          if (running || currentMood === 'cheer') {
             beat += delta * (2.4 + target * 2)
             if (beat >= 1) {
               beat -= 1
               body.velocity -= 9 + target * 10
               body.wobbleVelocity += (Math.random() - 0.5) * 0.06
+              arm.velocity -= 2
             }
           } else {
             beat += delta * 0.4
           }
 
-          // Spring back to rest.
           var stiffness = 46
           var damping = 7.5
           body.velocity += (-stiffness * body.offset - damping * body.velocity) * delta
           body.offset += body.velocity * delta
           body.wobbleVelocity += (-stiffness * body.wobble - damping * body.wobbleVelocity) * delta
           body.wobble += body.wobbleVelocity * delta
+          arm.velocity += (-stiffness * arm.swing - damping * arm.velocity) * delta
+          arm.swing += arm.velocity * delta
 
-          // Blink every few seconds when awake.
           if (running) {
             if (clock > blinkAt) { blinking = 0.14; blinkAt = clock + 2.6 + Math.random() * 3 }
             if (blinking > 0) blinking -= delta
           }
+          body.spin = currentMood === 'cheer' ? Math.sin(clock * 3) * 0.12 : body.spin * 0.9
 
           draw()
-          raf = requestAnimationFrame(frame)
+          frameHandle = requestAnimationFrame(frame)
         }
 
-        redraw.current = draw
-        var raf = 0
-        if (reduced || typeof requestAnimationFrame !== 'function') {
-          // Static frame for reduced motion (and for environments without rAF).
-          var isRunning = live.current.state === 'running'
+        var frameHandle = 0
+        var staticDraw = function () {
+          // One frame for reduced motion, and for environments without rAF.
+          var isRunning = petMood(live.current, false) === 'dance'
           body.velocity = isRunning ? 12 : 0
           body.offset = isRunning ? 6 : 0
           clock = 0.8
           draw()
-          return
         }
-        raf = requestAnimationFrame(frame)
+        if (reduced || typeof requestAnimationFrame !== 'function') {
+          staticDraw()
+        } else {
+          frameHandle = requestAnimationFrame(frame)
+        }
 
         var onMove = function (event) {
           var rect = canvas.getBoundingClientRect()
@@ -1742,31 +2140,37 @@ window.__ModuleLoader__.load({
         canvas.addEventListener('pointermove', onMove)
         canvas.addEventListener('pointerleave', onLeave)
         return function () {
-          redraw.current = null
-          cancelAnimationFrame(raf)
+          if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameHandle)
           canvas.removeEventListener('pointermove', onMove)
           canvas.removeEventListener('pointerleave', onLeave)
         }
-      }, [pokes])
+      }, [pokes, scale])
 
-      // New telemetry repaints once, so the face changes even without a frame
-      // loop (reduced motion, hidden tab, or a renderer without rAF).
-      useEffect(function () {
-        if (typeof redraw.current === 'function') redraw.current()
-      }, [snapshot.state, snapshot.progress, snapshot.reports, snapshot.heat])
+      var poke = function () {
+        setPokes(function (value) { return value + 1 })
+        setPoking(true)
+        if (pokeTimer.current !== null) clearTimeout(pokeTimer.current)
+        pokeTimer.current = setTimeout(function () { setPoking(false) }, 1200)
+      }
 
-      return h('div', { className: 'mh-petCard' },
+      return h('div', { className: 'mh-petCard', 'data-big': props.size === 'large' ? 'true' : 'false' },
         h('canvas', {
           ref: canvasRef,
           className: 'mh-pet',
           'data-testid': 'magic-pet',
           role: 'img',
-          'aria-label': T('pet.name') + ' · ' + T('pet.' + mood),
-          onClick: function () { setPokes(function (value) { return value + 1 }) }
+          'aria-label': T('pet.name') + ' · ' + T('pet.' + (mood === 'poke' ? 'dance' : mood === 'cheer' ? 'done' : mood)),
+          onClick: poke
         }),
         h('div', { className: 'mh-petMeta' },
           h('span', { className: 'mh-petName' }, T('pet.name')),
-          h('span', { className: 'mh-kicker' }, T('pet.' + mood))))
+          h('span', { className: 'mh-kicker' }, T('pet.' + (mood === 'dance' ? 'dancing' : mood === 'sleepy' ? 'paused' : mood === 'cheer' ? 'done' : 'idle')))),
+        h('button', {
+          type: 'button',
+          className: 'mh-petSize',
+          'aria-label': props.size === 'large' ? T('pet.shrink') : T('pet.enlarge'),
+          onClick: props.onSize
+        }, props.size === 'large' ? T('pet.shrink') : T('pet.enlarge')))
     }
 
     // ── printer card ───────────────────────────────────────────────────────
@@ -1895,6 +2299,10 @@ window.__ModuleLoader__.load({
       var [spin, setSpin] = useState(null)
       var [page, setPage] = useState(storedPage())
       var [level, setLevel] = useState(0)
+      var [ai, setAi] = useState({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: null })
+      var [petSize, setPetSize] = useState('normal')
+      var lastIdea = useRef(null)
+      var loadedSpecFor = useRef(null)
       var state = workshop.state
       var projects = state && Array.isArray(state.projects) ? state.projects : []
       var activeId = state && state.activeId ? state.activeId : null
@@ -1952,6 +2360,7 @@ window.__ModuleLoader__.load({
           }
         })
         workshop.flash(T('ideaSaved'))
+        return id
       }
 
       var applySize = function (design) {
@@ -1987,6 +2396,65 @@ window.__ModuleLoader__.load({
         workshop.flash(T('sizeSaved'))
       }
 
+      /** One AI design run: create/activate the project, then ask the host to model it. */
+      var startModel = function (idea) {
+        var id = addProject({
+          title: idea.title,
+          emoji: idea.emoji || '✨',
+          note: idea.tag || '',
+          ideaId: idea.ideaId || null,
+          size: idea.size || null
+        })
+        lastIdea.current = idea
+        navigate('design')
+        setAi({ phase: 'thinking', spec: null, source: '', error: '', selected: 0, forId: id })
+        fetch(DESIGN_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            idea: {
+              id: idea.ideaId || '',
+              title: idea.title,
+              tag: idea.tag || '',
+              steps: idea.steps || []
+            },
+            size: idea.size || null
+          })
+        }).then(readJson).then(function (answer) {
+          if (!answer || !answer.spec) throw new Error(T('aiFailed'))
+          setAi({ phase: 'building', spec: answer.spec, source: answer.source || 'local', error: answer.error || '', selected: 0, forId: id })
+          workshop.commit(function (current) {
+            var list = current.projects || []
+            return {
+              projects: list.map(function (project) {
+                return project.id === id
+                  ? Object.assign({}, project, { spec: answer.spec, status: project.status === 'idea' ? 'design' : project.status })
+                  : project
+              })
+            }
+          })
+        }).catch(function (error) {
+          setAi({ phase: 'error', spec: null, source: '', error: error && error.message ? error.message : String(error), selected: 0, forId: id })
+        })
+      }
+
+      /** Recolour or rematerial one part, and keep the stored copy in step. */
+      var patchSpec = function (change) {
+        var current = ai.spec
+        if (current === null) return
+        var next = change(current)
+        setAi(Object.assign({}, ai, { spec: next }))
+        workshop.commit(function (board) {
+          var list = board.projects || []
+          return {
+            projects: list.map(function (project) {
+              return project.id === board.activeId ? Object.assign({}, project, { spec: next }) : project
+            })
+          }
+        })
+      }
+
       var setActive = function (id) {
         workshop.commit(function () { return { activeId: id } })
       }
@@ -2005,6 +2473,19 @@ window.__ModuleLoader__.load({
           }
         })
       }
+
+      // A project that already carries a model shows it — but never over a run
+      // that has just produced a fresh one for the same project.
+      useEffect(function () {
+        if (activeId === null) return
+        var storedSpec = active && active.spec ? active.spec : null
+        setAi(function (current) {
+          if (current.forId === activeId) return current
+          return storedSpec === null
+            ? { phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: activeId }
+            : { phase: 'done', spec: storedSpec, source: 'stored', error: '', selected: 0, forId: activeId }
+        })
+      }, [activeId])
 
       var removeProject = function (id) {
         workshop.commit(function (current) {
@@ -2059,7 +2540,7 @@ window.__ModuleLoader__.load({
             stat(T('overview.done'), doneProjects.length),
             stat(T('printer.layer'), livePrint && typeof livePrint.layer === 'number' ? livePrint.layer + '/' + (livePrint.layers || '–') : '—')),
           h('div', { className: 'mh-grid2' },
-            h('section', { className: 'mh-hero' },
+            h('section', { className: 'mh-hero', 'data-big': petSize === 'large' ? 'true' : 'false' },
               h('div', { className: 'mh-heroMain' },
               h('div', { className: 'mh-heroHead' },
                 h(Kicker, null, T('overview.nowHeading')),
@@ -2074,7 +2555,12 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mh-cardActions' },
                 h(Button, { variant: 'primary', onClick: function () { navigate('design') } }, T('overview.goDesign')),
                 h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue')))),
-              h(Pet, { print: livePrint, reports: printer.view ? printer.view.reports : 0 })),
+              h(Pet, {
+                print: livePrint,
+                reports: printer.view ? printer.view.reports : 0,
+                size: petSize,
+                onSize: function () { setPetSize(petSize === 'large' ? 'normal' : 'large') }
+              })),
             h('section', { className: 'mh-console mh-deviceMini' },
               h('div', { className: 'mh-consoleHead' },
                 h(Kicker, null, T('overview.device')),
@@ -2120,7 +2606,16 @@ window.__ModuleLoader__.load({
           h(SpinCard, {
             spin: spin,
             onSpin: doSpin,
-            onAsk: function () { if (spin) tellAi(spinPrompt(spin)) }
+            onAsk: function () {
+              if (!spin) return
+              void startModel({
+                title: spin.subject + '·' + spin.verb,
+                tag: '转盘抽到：' + spin.subject + ' / ' + spin.verb + ' / ' + spin.twist,
+                steps: [],
+                emoji: '✨',
+                size: null
+              })
+            }
           }),
           h('div', { className: 'mh-blockHead' },
             h('h2', { className: 'mh-h2' }, T('ideasHeading')),
@@ -2151,7 +2646,17 @@ window.__ModuleLoader__.load({
                   })
                   navigate('design')
                 },
-                onAsk: function (item) { tellAi(cardPrompt(item)) }
+                onModel: function (item) {
+                  var text = cardText(item)
+                  void startModel({
+                    title: text.title,
+                    tag: text.tag,
+                    steps: text.steps || [],
+                    emoji: item.emoji,
+                    ideaId: item.id,
+                    size: item.size || null
+                  })
+                }
               })
             })))
       }
@@ -2181,14 +2686,55 @@ window.__ModuleLoader__.load({
                 return h('li', { key: stepAt }, step)
               })),
               h('p', { className: 'mh-hint mh-briefNote' }, T('design.ideaHint'))),
+          ai.phase === 'idle'
+            ? null
+            : h(AiPanel, {
+              ai: ai,
+              onSelect: function (index) { setAi(Object.assign({}, ai, { selected: index })) },
+              onColour: function (hex) {
+                var selected = ai.selected || 0
+                patchSpec(function (spec) {
+                  return Object.assign({}, spec, {
+                    parts: spec.parts.map(function (part, index) {
+                      return index === selected ? Object.assign({}, part, { color: hex }) : part
+                    })
+                  })
+                })
+              },
+              onMaterial: function (material) {
+                patchSpec(function (spec) { return Object.assign({}, spec, { material: material }) })
+              },
+              onDownload: function () {
+                if (ai.spec !== null && !downloadStl(ai.spec)) workshop.flash(T('aiFailed'))
+              },
+              onSave: function () { workshop.flash(T('aiSaved')) },
+              onReroll: function () { if (lastIdea.current) void startModel(lastIdea.current) },
+              onManual: function () {
+                setAi({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: activeId })
+              },
+              onRetry: function () { if (lastIdea.current) void startModel(lastIdea.current) }
+            }),
           h(Model3DCard, {
             active: active,
             activeId: activeId,
+            spec: ai.spec,
+            phase: ai.phase,
+            onBuilt: function () {
+              setAi(function (current) { return Object.assign({}, current, { phase: 'done' }) })
+            },
             progress: livePrint && livePrint.state === 'running' && typeof livePrint.progress === 'number'
               ? livePrint.progress
               : null,
             onAdd: applySize,
-            onAsk: function (design) { tellAi(designPrompt(design)) }
+            onAsk: function (design) {
+              void startModel({
+                title: designTitle(design),
+                tag: '孩子自己设的尺寸：' + sizeLabel(design),
+                steps: [],
+                emoji: '📐',
+                size: design
+              })
+            }
           }),
           h('div', { className: 'mh-cardActions' },
             h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue'))))
@@ -2300,7 +2846,7 @@ window.__ModuleLoader__.load({
       '.mh-scroll{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}',
       '.mh-inner{max-width:1040px;margin:0 auto;padding:20px clamp(20px,4vw,44px) 56px;display:flex;flex-direction:column;gap:16px}',
       '.mh-stack{display:flex;flex-direction:column;gap:18px}',
-      '.mh-grid2{display:grid;gap:14px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}',
+      '.mh-grid2{display:grid;gap:14px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start}',
       '@media(max-width:920px){.mh-grid2{grid-template-columns:minmax(0,1fr)}}',
       '.mh-kicker{font-family:var(--mh-mono);font-size:10px;line-height:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--mh-muted)}',
       '.mh-num{font-family:var(--mh-mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}',
@@ -2349,12 +2895,18 @@ window.__ModuleLoader__.load({
       '.mh-statValue{font-size:22px;line-height:1.2;font-weight:600}',
       '.mh-hero{border:1px solid var(--mh-line);border-radius:14px;padding:16px;background:linear-gradient(180deg,var(--mh-surface2),var(--mh-surface));display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}',
       '@media(max-width:820px){.mh-hero{grid-template-columns:minmax(0,1fr)}}',
+      '.mh-hero[data-big=true]{grid-template-columns:minmax(0,1fr)}',
+      '.mh-hero[data-big=true] .mh-petCard{border-left:0;border-top:1px solid var(--mh-line);padding:14px 0 0}',
       '.mh-heroMain{display:flex;flex-direction:column;gap:8px;min-width:0}',
       '.mh-petCard{display:flex;flex-direction:column;align-items:center;gap:6px;border-left:1px solid var(--mh-line);padding-left:16px}',
       '@media(max-width:820px){.mh-petCard{border-left:0;border-top:1px solid var(--mh-line);padding:12px 0 0;flex-direction:row;gap:12px;justify-content:center}}',
       '.mh-pet{display:block;cursor:pointer;touch-action:manipulation}',
       '.mh-petName{font-size:12px;font-weight:600;letter-spacing:.04em}',
       '.mh-petMeta{display:flex;flex-direction:column;align-items:center;gap:2px}',
+      '.mh-petSize{appearance:none;border:1px solid var(--mh-line2);background:var(--mh-surface);color:var(--mh-muted);border-radius:999px;padding:1px 10px;font:inherit;font-size:11px;line-height:18px;cursor:pointer}',
+      '.mh-petSize:hover{color:var(--mh-ink);background:var(--mh-surface2)}',
+      '.mh-petCard[data-big=true] .mh-petName{font-size:14px}',
+      '.mh-petCard[data-big=true]{padding-inline:8px}',
       '.mh-heroHead{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}',
       '.mh-heroTitle{margin:0;font-size:17px;line-height:25px;font-weight:600;overflow-wrap:anywhere}',
       '.mh-heroMeta{display:flex;gap:8px;align-items:baseline;margin:0;font-size:13px;color:var(--mh-muted)}',
@@ -2373,6 +2925,27 @@ window.__ModuleLoader__.load({
       '.mh-briefHead{display:flex;align-items:center;gap:10px}',
       '.mh-briefTitle{display:flex;flex-direction:column;gap:2px;min-width:0}',
       '.mh-briefNote{margin-top:2px;font-family:var(--mh-mono)}',
+      '.mh-ai{display:flex;flex-direction:column;gap:10px;border-color:var(--mh-brand)}',
+      '.mh-aiHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.mh-aiBusy{flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap}',
+      '.mh-aiSpinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--mh-line2);border-top-color:var(--mh-brand);animation:mhSpin .9s linear infinite;flex:none}',
+      '@keyframes mhSpin{to{transform:rotate(360deg)}}',
+      '@media(prefers-reduced-motion:reduce){.mh-aiSpinner{animation:none}}',
+      '.mh-aiRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.mh-partChips{display:flex;gap:8px;flex-wrap:wrap}',
+      '.mh-partChip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--mh-line2);background:var(--mh-surface);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;color:var(--mh-ink);cursor:pointer}',
+      '.mh-partChip:hover{background:var(--mh-surface2)}',
+      '.mh-partChipActive{border-color:var(--mh-brand);box-shadow:inset 0 0 0 1px var(--mh-brand)}',
+      '.mh-aiBlock{display:flex;flex-direction:column;gap:6px;min-width:0}',
+      '.mh-parts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}',
+      '.mh-partRow{display:flex;align-items:center;gap:8px;border:1px solid transparent;background:transparent;border-radius:8px;padding:3px 6px;font:inherit;font-size:12px;color:var(--mh-ink);cursor:pointer;text-align:start;width:100%}',
+      '.mh-partRow:hover{background:var(--mh-surface2)}',
+      '.mh-partRowActive{border-color:var(--mh-brand);background:var(--mh-surface2)}',
+      '.mh-partName{flex:1 1 auto;text-align:start}',
+      '.mh-swatch{width:12px;height:12px;border-radius:4px;border:1px solid rgba(0,0,0,.2);flex:none}',
+      '.mh-swatches{display:flex;gap:6px;flex-wrap:wrap}',
+      '.mh-swatchBig{width:24px;height:24px;border-radius:6px;border:2px solid transparent;cursor:pointer;padding:0}',
+      '.mh-swatchActive{border-color:var(--mh-ink);box-shadow:0 0 0 2px var(--mh-brand) inset}',
       '.mh-spin{display:flex;flex-direction:column;gap:8px}',
       '.mh-spinTop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
       '.mh-spinActions{display:flex;gap:8px;flex-wrap:wrap}',
