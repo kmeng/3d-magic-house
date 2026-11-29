@@ -24,6 +24,8 @@ The plugin is a plain directory — no build step, no dependencies.
 
 **From the app:** Plugins → **Add plugin** → pick this directory. The entry appears in the left sidebar as **Magic house / 3D魔法屋**.
 
+**From npm:** the same package is published as [`dsh-3d-magic-house`](https://www.npmjs.com/package/dsh-3d-magic-house) — add that package name the same way.
+
 Nothing else is required: the bundle declares no dependencies and has no build step. A saved printer configuration reconnects on the next start.
 
 ## Connect the printer (LAN only)

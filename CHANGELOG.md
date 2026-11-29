@@ -17,3 +17,4 @@ First public version.
 - One-click handoff of an idea or an exact 3D size to a new conversation.
 - Verified against a real P2S over LAN: status reads (progress, layers, temperatures, job name).
 - `npm test`: four dependency-free suites (MQTT over a local TLS printer, the link, and the panel in a React shim).
+- Published to npm as `dsh-3d-magic-house`, and submitted to the awesome-dsh-plugin catalog.
