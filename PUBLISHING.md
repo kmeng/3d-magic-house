@@ -48,14 +48,17 @@ README 里目前没有截图。你可以在面板上截图（「3D 视图」和�
 ![The 3D view](docs/panel.png)
 ```
 
-## 6. 发版
+## 6. 一键发布补丁版本
+
+在源码仓库的 `main` 分支提交改动，确认 `origin` 指向本项目，使用有发布权限的 GitHub CLI 和 npm 账号登录，然后运行：
 
 ```sh
-# 改 package.json 的 version，然后
-git tag v0.1.0 && git push --tags
+npm run release
 ```
 
-CHANGELOG.md 里记一句改了什么。
+脚本在临时检出目录中递增最后一位版本号，更新锁文件与变更记录，运行 `npm ci` 和完整测试。通过后原子推送 main 和版本标签，发布已打包的 npm 文件，核对线上包完整性，创建 GitHub Release 并设为 Latest。最后重新读取 GitHub 与 npm 的 latest。
+
+若推送或发布中断，在同一个源码仓库再次运行同一命令。脚本利用本地 Git 引用 `refs/magic-house/pending-release` 记住本次发布的起点，在双端核验成功后清除。成功后再次执行会开始下一个补丁版本。
 
 ## 注意
 

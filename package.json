@@ -61,7 +61,8 @@
     }
   },
   "scripts": {
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs",
+    "release": "bash scripts/release.sh"
   },
   "dependencies": {
     "manifold-3d": "3.5.5"
