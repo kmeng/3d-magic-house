@@ -37,6 +37,7 @@
     "lib/**/*.js",
     "cordis.patch.yml",
     "data/ideas.json",
+    "community-models/examples/desk-tray/desk-tray.stl",
     "locale/*.json",
     "icon.svg",
     "docs/*.png",

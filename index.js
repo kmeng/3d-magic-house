@@ -18,6 +18,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { communityLibrary } from './lib/community.js'
 import { createPrinterLink } from './lib/printer-link.js'
 import { adjustFor, designFor, normalizeSpec } from './lib/design.js'
 import { compileGeometry, GeometryError } from './lib/geometry.js'
@@ -250,6 +251,17 @@ function registerRoutes(ctx, link) {
         return json({ state: await writeState(body?.state) })
       } catch (error) {
         return failure(error)
+      }
+    })
+    const community = communityLibrary()
+    route('/api/magic-house/community', ['GET', 'POST'], async request => {
+      try {
+        if (request.method === 'GET') return json(await community.list())
+        const { id } = await readJson(request)
+        const bytes = await community.model(id)
+        return json({ data: bytes.toString('base64') })
+      } catch {
+        return json({ error: { message: 'Community model unavailable' } }, 503)
       }
     })
     route(ROUTES.petArt, ['GET'], async () => {

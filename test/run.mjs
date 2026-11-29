@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const suite = [
+  { file: 'community.test.mjs', label: 'community library' },
   { file: 'mqtt.test.mjs', label: 'MQTT transport' },
   { file: 'link.test.mjs', label: 'printer link' },
   { file: 'design.test.mjs', label: 'design generator' },

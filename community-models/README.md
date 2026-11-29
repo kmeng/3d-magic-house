@@ -1,9 +1,5 @@
 # 社区模型 · Community models
 
-在这里分享你设计的可打印作品。每件作品占一个目录，例如 `your-name/desk-tray/`。目录中请放入 STL，以及介绍用途、尺寸（mm）、作者和分享许可的 README。也欢迎附上实物照片或切片设置。
+在插件的「作品 → 社区模型」可直接预览作品、旋转视角并保存原始 STL。打开过的模型会缓存在本机。首次离线使用时可查看随插件提供的桌面托盘。插件内的「投稿说明」会显示当前投稿状态。
 
-1. 在电脑里按上述结构准备好文件夹，从插件的「灵感 → 社区模型 → 在 GitHub 上传模型」打开上传页，登录 GitHub，拖入文件夹。
-2. 按 GitHub 提示创建自己的 fork，提交改动并向本仓库的 `main` 发起 pull request。有写权限的贡献者可选择新分支，再发起 pull request。
-3. 合并后，其他人就能从插件里的「浏览 GitHub 作品库」看到你的目录，打开 STL 预览并下载。
-
-To contribute, upload a folder named `your-name/model-name/` containing your STL and a README with dimensions in mm, purpose, author and license. Submit a pull request to main. Merged entries appear in the plugin’s GitHub model library.
+仓库贡献者可将有权分享的模型放入 `community-models/作者/作品名/`，通过 pull request 提交到 main。请附 README，说明用途、尺寸（mm）、作者和许可。插件自动读取此目录下不超过 8 MiB 的 STL；预览支持二进制和 ASCII STL，单个预览最多 10 万个三角面。

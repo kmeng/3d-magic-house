@@ -220,6 +220,8 @@ const adjustmentHost = {
     }
   },
 }
+const trayPath = 'community-models/examples/desk-tray/desk-tray.stl'
+const tray = await readFile(join(pluginDir, trayPath))
 const fakeFetch = async (url, init) => {
   const method = init && init.method ? init.method : 'GET'
   calls.push([url, method])
@@ -228,6 +230,8 @@ const fakeFetch = async (url, init) => {
   let body
   if (url.endsWith('/pet-art')) body = { src: 'data:image/webp;base64,fixture' }
   else if (url.endsWith('/geometry')) body = await compileGeometry(JSON.parse(init.body).parts)
+  else if (url.endsWith('/community')) body = method === 'POST' ? { data: tray.toString('base64') }
+    : { models: [{ id: 'tray', name: 'desk-tray', path: trayPath }] }
   else if (url.endsWith('/adjust')) body = await adjustFor(adjustmentHost, JSON.parse(init.body))
   else if (url.includes('/design')) body = {
     spec: {
@@ -267,6 +271,7 @@ const sandbox = {
     }
   },
   Blob: FakeBlob,
+  atob, TextDecoder,
   URL: {
     createObjectURL: (blob) => { sandbox.__lastBlob = blob; return 'blob:fake' },
     revokeObjectURL: () => {},
@@ -556,6 +561,19 @@ expectAll(view, [
   ['size on the row', '球 300×60×40 mm'],
 ], 'the projects page')
 
+assert.ok(view.includes('60 × 40 × 16 mm'))
+assert.ok(canvasDraw.byId['community-preview'] >= 28)
+buttons('保存 STL')[0].props.onClick()
+assert.deepEqual(Buffer.from(downloads.at(-1).blob.parts[0]), tray)
+buttons('投稿说明')[0].props.onClick()
+await renderTree(root, out)
+assert.ok(out.join('').includes('模型投稿尚未开放'))
+assert.ok(!hosts.some(entry => entry.props?.href?.includes('github.com')))
+buttons('返回社区模型')[0].props.onClick()
+await renderTree(root, out)
+assert.ok(buttons('旋转视角')[0])
+console.log('PASS community STL is previewed on Projects, saves original bytes, and submissions stay in-panel')
+
 const titleInput = hosts.find(entry => entry.type === 'input' && entry.props.type === 'text')
 if (!titleInput) throw new Error('the board has no title input')
 titleInput.props.onChange({ target: { value: '火星探测器' } })
@@ -722,10 +740,7 @@ checkPlate(afterEdit, 7, 4, [
 console.log('PASS downloaded STL contains FDE then NOVA relief, a 5 then 7 mm hole and four R4 arcs')
 
 await goTab('灵感')
-for (const [label, action] of [['浏览 GitHub 作品库', 'tree'], ['在 GitHub 上传模型', 'upload']]) {
-  const link = hosts.find(entry => entry.type === 'a' && textOf(entry) === label)
-  assert.equal(link.props.href, 'https://github.com/kmeng/3d-magic-house/' + action + '/main/community-models')
-}
+assert.ok(!out.includes('社区模型'))
 const description = '做一个有两个凹槽的长方形笔架'
 assert.equal(buttons('按描述建模')[0].props.disabled, true)
 hosts.find(entry => entry.type === 'textarea' && entry.props.id === 'mh-description')
@@ -739,7 +754,7 @@ const custom = latest.projects.find(item => item.id === latest.activeId)
 assert.equal(custom.note, description)
 assert.equal(custom.ideaId, 'freeform')
 assert.equal(custom.specSource, 'model')
-console.log('PASS a typed description creates a new model project and community links target the contribution directory')
+console.log('PASS a typed description creates a new model project')
 
 // Advance the panel's own animation clock. The source rectangle must change
 // even if no print report arrives and the user never touches the pet.

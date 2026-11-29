@@ -39,8 +39,18 @@ window.__ModuleLoader__.load({
       'free.example': '做一个 60 × 40 × 16 mm 的桌面托盘，壁厚和底厚都是 4 mm。',
       'free.create': '按描述建模',
       'community.heading': '社区模型',
-      'community.browse': '浏览 GitHub 作品库',
-      'community.upload': '在 GitHub 上传模型',
+      'community.upload': '投稿说明',
+      'community.notice': '模型投稿尚未开放。你可以在作品页预览社区模型，把 STL 保存到本机后再切片。',
+      'community.back': '返回社区模型',
+      'community.tray': '桌面托盘',
+      'community.save': '保存 STL',
+      'community.rotate': '旋转视角',
+      'community.loading': '正在读取模型…',
+      'community.offline': '已显示本机作品目录。',
+      'community.failed': '暂时无法读取，请重试。',
+      'community.retry': '重试',
+      'community.empty': '暂无社区模型。',
+      'community.noPreview': '此文件暂不支持预览，可保存原始 STL。',
       'ideasHint': '● 越多越难；时间和克数只是大概的数，最后看 Bambu Studio 的切片',
       'level': '难度',
       'minutes': '分钟',
@@ -288,8 +298,18 @@ window.__ModuleLoader__.load({
       'free.example': 'A 60 × 40 × 16 mm desk tray with 4 mm walls and base.',
       'free.create': 'Build from description',
       'community.heading': 'Community models',
-      'community.browse': 'Browse models on GitHub',
-      'community.upload': 'Upload a model on GitHub',
+      'community.upload': 'Model submissions',
+      'community.notice': 'Submissions are not open yet. Preview community models here and save an STL to slice locally.',
+      'community.back': 'Back to community models',
+      'community.tray': 'Desk tray',
+      'community.save': 'Save STL',
+      'community.rotate': 'Rotate view',
+      'community.loading': 'Loading model…',
+      'community.offline': 'Showing the local catalogue.',
+      'community.failed': 'Could not load. Please retry.',
+      'community.retry': 'Retry',
+      'community.empty': 'No community models yet.',
+      'community.noPreview': 'Preview unavailable. You can save the original STL.',
       'ideasHint': 'More dots means harder; time and grams are rough guesses, the slicer decides',
       'level': 'Level',
       'minutes': 'min',
@@ -1313,7 +1333,7 @@ window.__ModuleLoader__.load({
       var step
 
       // Bed grid, every 32 mm.
-      for (step = -BED_HALF; step <= BED_HALF; step += 32) {
+      for (step = -BED_HALF; !options.modelOnly && step <= BED_HALF; step += 32) {
         ops.push({ kind: 'line', from: projectPoint([step, -BED_HALF, 0], camera, view), to: projectPoint([step, BED_HALF, 0], camera, view), color: 'rgba(122,132,148,0.20)', width: 1 })
         ops.push({ kind: 'line', from: projectPoint([-BED_HALF, step, 0], camera, view), to: projectPoint([BED_HALF, step, 0], camera, view), color: 'rgba(122,132,148,0.20)', width: 1 })
       }
@@ -1344,7 +1364,8 @@ window.__ModuleLoader__.load({
           start = surface.end
         })
         polygons.sort(function (a, b) { return b.depth - a.depth })
-        ops.push.apply(ops, polygons)
+        if (options.modelOnly) return polygons
+        for (var poly of polygons) ops.push(poly)
       }
 
       // The designed solid, painted back to front.
@@ -1480,7 +1501,10 @@ window.__ModuleLoader__.load({
     }
 
     function downloadStl(name, mesh) {
-      const blob = buildStl(mesh)
+      return saveStlBlob(name, buildStl(mesh))
+    }
+
+    function saveStlBlob(name, blob) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -1490,6 +1514,131 @@ window.__ModuleLoader__.load({
       link.remove()
       setTimeout(function () { URL.revokeObjectURL(url) }, 4000)
       return true
+    }
+
+    // Read triangles directly from the downloaded file. Only the preview is
+    // centred and fitted to the viewport; saving always uses the original bytes.
+    function communityMesh(bytes) {
+      var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      var count = bytes.length >= 84 ? view.getUint32(80, true) : 0
+      var vertices = []
+      if (count && 84 + count * 50 === bytes.length) {
+        if (count > 100000) throw new Error('Preview too large')
+        for (var face = 0; face < count; face++) {
+          var start = 96 + face * 50
+          for (var j = 0; j < 9; j++) vertices.push(view.getFloat32(start + j * 4, true))
+        }
+      } else {
+        var source = new TextDecoder().decode(bytes)
+        if (!/^\s*solid\b/i.test(source)) throw new Error('Invalid STL')
+        var pattern = /^\s*vertex\s+(\S+)\s+(\S+)\s+(\S+)\s*$/gim
+        var match
+        while ((match = pattern.exec(source))) {
+          vertices.push(Number(match[1]), Number(match[2]), Number(match[3]))
+          if (vertices.length > 900000) throw new Error('Preview too large')
+        }
+      }
+      if (!vertices.length || vertices.length % 9) throw new Error('Incomplete STL')
+      var min = [Infinity, Infinity, Infinity]
+      var max = [-Infinity, -Infinity, -Infinity]
+      vertices.forEach(function (value, i) {
+        if (!Number.isFinite(value)) throw new Error('Invalid coordinate')
+        var axis = i % 3
+        min[axis] = Math.min(min[axis], value)
+        max[axis] = Math.max(max[axis], value)
+      })
+      var size = max.map(function (value, axis) { return value - min[axis] })
+      var span = Math.max.apply(null, size)
+      if (!(span > 0) || !Number.isFinite(span)) throw new Error('Empty geometry')
+      var indices = []
+      for (var i = 0; i < vertices.length; i++) {
+        var axis = i % 3
+        vertices[i] = ((vertices[i] - min[axis]) / span - 0.5 * size[axis] / span) * 100
+        if (!axis) indices.push(i / 3)
+      }
+      return { vertices: vertices, indices: indices, surfaces: [{ end: indices.length }], size: size }
+    }
+
+    function CommunityLibrary() {
+      var [catalog, setCatalog] = useState(null)
+      var [selected, select] = useState('')
+      var [file, setFile] = useState(null)
+      var [attempt, retry] = useState(0)
+      var [upload, showUpload] = useState(false)
+      var [yaw, rotate] = useState(-0.85)
+      var canvas = useRef(null)
+      var api = '/api/magic-house/community'
+      useEffect(function () {
+        var active = true
+        fetch(api, { credentials: 'same-origin' }).then(readJson).then(function (result) {
+          if (!active) return
+          setCatalog(result)
+          select(function (path) {
+            return result.models.some(function (model) { return model.path === path })
+              ? path : result.models.length ? result.models[0].path : ''
+          })
+        }).catch(function () { if (active) setCatalog({ error: true }) })
+        return function () { active = false }
+      }, [attempt])
+
+      var model = catalog && catalog.models && catalog.models.find(function (entry) { return entry.path === selected })
+      var id = model && model.id
+      useEffect(function () {
+        if (!id) return
+        var active = true
+        setFile(null)
+        fetch(api, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: id }) }).then(readJson).then(function (result) {
+          if (!active) return
+          var bytes = Uint8Array.from(atob(result.data), function (c) { return c.charCodeAt(0) })
+          var mesh = null
+          try { mesh = communityMesh(bytes) } catch { /* Keep the original available to save. */ }
+          setFile({ id: id, bytes: bytes, mesh: mesh })
+        }).catch(function () { if (active) setFile({ id: id, error: true }) })
+        return function () { active = false }
+      }, [id, attempt])
+
+      var current = model && file && file.id === model.id ? file : null
+      var mesh = current && current.mesh
+      useEffect(function () {
+        if (!mesh || !canvas.current || upload) return
+        var node = canvas.current
+        var ctx = node.getContext('2d')
+        if (!ctx) return
+        ctx.clearRect(0, 0, node.width, node.height)
+        drawOps(ctx, buildScene({ view: { width: node.width, height: node.height },
+          camera: { yaw: yaw, pitch: 0.55, targetZ: 0, distance: 335 }, mesh: mesh, modelOnly: true }))
+      }, [mesh, yaw, upload])
+
+      var retryButton = h(Button, { onClick: function () { retry(function (n) { return n + 1 }) } }, T('community.retry'))
+      function title(entry) {
+        return entry.path === 'community-models/examples/desk-tray/desk-tray.stl' ? T('community.tray') : entry.name
+      }
+      if (upload) return h('section', { className: 'mh-card' },
+        h('h2', { className: 'mh-h2' }, T('community.upload')),
+        h('p', null, T('community.notice')),
+        h(Button, { onClick: function () { showUpload(false) } }, T('community.back')))
+      return h('section', { className: 'mh-card' },
+        h('div', { className: 'mh-blockHead' }, h('h2', { className: 'mh-h2' }, T('community.heading')),
+          h(Button, { onClick: function () { showUpload(true) } }, T('community.upload'))),
+        !catalog ? h('p', null, T('loading')) : catalog.error ? h('p', null, T('community.failed'), ' ', retryButton)
+          : h('div', null,
+            catalog.offline ? h('p', { className: 'mh-hint' }, T('community.offline')) : null,
+            catalog.models.length ? h('div', { className: 'mh-cardActions' }, catalog.models.map(function (entry) {
+              return h('button', { type: 'button', key: entry.path, className: 'mh-filter', 'aria-pressed': selected === entry.path,
+                onClick: function () { select(entry.path) } }, title(entry))
+            })) : h('p', null, T('community.empty')),
+            model && !current ? h('p', null, T('community.loading')) : null,
+            current && current.error ? h('p', null, T('community.failed'), ' ', retryButton) : null,
+            current && current.bytes ? h('div', null,
+              mesh ? h('canvas', { className: 'mh-communityPreview', width: 600, height: 300, ref: canvas,
+                role: 'img', 'data-testid': 'community-preview', 'aria-label': title(model) }) : h('p', null, T('community.noPreview')),
+              mesh ? h('p', { className: 'mh-hint' }, mesh.size.map(function (n) { return +n.toFixed(2) }).join(' × ') + ' mm') : null,
+              h('div', { className: 'mh-cardActions' },
+                mesh ? h(Button, { onClick: function () { rotate(function (angle) { return angle + Math.PI / 4 }) } }, T('community.rotate')) : null,
+                h(Button, { variant: 'primary', onClick: function () {
+                  saveStlBlob(model.name, new Blob([current.bytes], { type: 'model/stl' }))
+                } }, T('community.save')))) : null))
     }
 
     function designTitle(design) {
@@ -2716,13 +2865,6 @@ window.__ModuleLoader__.load({
                 var prompt = description.trim()
                 if (prompt) startModel({ ideaId: 'freeform', title: prompt.slice(0, 32), tag: prompt })
               } }, T('free.create')))),
-          h('section', { className: 'mh-card' },
-            h('h2', { className: 'mh-h2' }, T('community.heading')),
-            h('div', { className: 'mh-cardActions' }, ['browse', 'upload'].map(function (action) {
-              var path = action === 'upload' ? 'upload' : 'tree'
-              return h('a', { key: action, className: 'mh-btn', target: '_blank', rel: 'noopener noreferrer',
-                href: 'https://github.com/kmeng/3d-magic-house/' + path + '/main/community-models' }, T('community.' + action))
-            }))),
           h(SpinCard, {
             spin: spin,
             onSpin: doSpin,
@@ -2886,6 +3028,7 @@ window.__ModuleLoader__.load({
               onStage: setStage,
               onRemove: removeProject
             }),
+          h(CommunityLibrary),
           h('div', { className: 'mh-blockHead' },
             h('h2', { className: 'mh-h2' }, T('checkHeading')),
             h('span', { className: 'mh-hint' }, T('checkHint'))),
@@ -3042,6 +3185,7 @@ window.__ModuleLoader__.load({
       '.mh-heroTitle{margin:0;font-size:17px;line-height:25px;font-weight:600;overflow-wrap:anywhere}',
       '.mh-heroMeta{display:flex;gap:8px;align-items:baseline;margin:0;font-size:13px;color:var(--mh-muted)}',
       '.mh-heroNote{margin:0;font-size:12px;color:var(--mh-muted);overflow-wrap:anywhere}',
+      '.mh-communityPreview{display:block;width:100%;max-width:600px;height:auto;margin:auto}',
       '.mh-cardActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}',
       '.mh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}',
       '.mh-idea{display:flex;flex-direction:column;gap:4px;min-height:0}',
