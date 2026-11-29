@@ -35,6 +35,7 @@ function makeNode(type) {
   if (type !== 'canvas') return { style: {}, width: 0, height: 0 }
   const context = {
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', shadowColor: '', shadowBlur: 0,
+    drawImage(image, x, y) { record('magic-pet', 'sprite', [x, y]) },
     setTransform() {}, clearRect() {},
     beginPath() {}, closePath() {},
     moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {}, fillRect() {},
@@ -225,7 +226,8 @@ const fakeFetch = async (url, init) => {
   if (method === 'POST' && !url.endsWith('/geometry')) posts.push(JSON.parse(init.body))
   if (offline) return { ok: false, status: 404, text: async () => 'not found' }
   let body
-  if (url.endsWith('/geometry')) body = await compileGeometry(JSON.parse(init.body).parts)
+  if (url.endsWith('/pet-art')) body = { src: 'data:image/webp;base64,fixture' }
+  else if (url.endsWith('/geometry')) body = await compileGeometry(JSON.parse(init.body).parts)
   else if (url.endsWith('/adjust')) body = await adjustFor(adjustmentHost, JSON.parse(init.body))
   else if (url.includes('/design')) body = {
     spec: {
@@ -256,6 +258,14 @@ class FakeBlob {
 }
 const sandbox = {
   console,
+  Image: class {
+    naturalWidth = 3072
+    naturalHeight = 1024
+    set src(value) {
+      assert.ok(value.startsWith('data:image/webp;base64,'))
+      this.onload()
+    }
+  },
   Blob: FakeBlob,
   URL: {
     createObjectURL: (blob) => { sandbox.__lastBlob = blob; return 'blob:fake' },
@@ -411,6 +421,7 @@ expectAll(text, [
 ], 'the live overview page')
 if ((canvasDraw.byId['magic-pet'] || 0) < 5) throw new Error('the pet never painted: ' + JSON.stringify(canvasDraw.byId))
 if ((canvasDraw.byId['magic-canvas'] || 0) !== 0) throw new Error('the overview page must not paint the 3D canvas')
+assert.ok(canvasDraw.ops.some(op => op.kind === 'sprite' && op.style[0] === 0 && op.style[1] === 256))
 console.log('PASS overlay: five tabs, hero with the dancing pet, stats, device mini with a live ring')
 
 // ── design page ──────────────────────────────────────────────────────────
@@ -729,6 +740,30 @@ assert.equal(custom.note, description)
 assert.equal(custom.ideaId, 'freeform')
 assert.equal(custom.specSource, 'model')
 console.log('PASS a typed description creates a new model project and community links target the contribution directory')
+
+// Advance the panel's own animation clock. The source rectangle must change
+// even if no print report arrives and the user never touches the pet.
+const frames = new Map()
+let frameId = 0
+sandbox.requestAnimationFrame = callback => { frames.set(++frameId, callback); return frameId }
+sandbox.cancelAnimationFrame = id => frames.delete(id)
+for (const [state, row, count] of [['idle',0,12], ['finish',2,12], ['running',1,12], ['pause',3,4]]) {
+  printerView.print.state = state
+  frames.clear()
+  instances.clear()
+  await renderTree(root, out)
+  await goTab('总览')
+  const start = canvasDraw.ops.length
+  for (let time = 0; time <= 3500; time += 40) {
+    const callbacks = [...frames.values()]
+    frames.clear()
+    for (const callback of callbacks) callback(time)
+  }
+  const sprites = canvasDraw.ops.slice(start).filter(op => op.kind === 'sprite')
+  assert.deepEqual([...new Set(sprites.map(op => op.style[1]))], [row * 256])
+  assert.equal(new Set(sprites.map(op => op.style[0])).size, count, state + ' must play its painted sequence')
+}
+console.log('PASS idle and celebration animate the character itself without new printer reports')
 
 console.log('PASS all pages:', ['总览', '灵感', '设计', '作品', '打印机'].join(' → '))
 process.exit(0)

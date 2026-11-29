@@ -27,6 +27,7 @@ export const name = 'magic-house'
 const ROUTES = {
   state: '/api/magic-house/state',
   ideas: '/api/magic-house/ideas',
+  petArt: '/api/magic-house/pet-art',
   printer: '/api/magic-house/printer',
   design: '/api/magic-house/design',
   geometry: '/api/magic-house/geometry',
@@ -247,6 +248,14 @@ function registerRoutes(ctx, link) {
       try {
         const body = await readJson(request)
         return json({ state: await writeState(body?.state) })
+      } catch (error) {
+        return failure(error)
+      }
+    })
+    route(ROUTES.petArt, ['GET'], async () => {
+      try {
+        const image = await readFile(new URL('./assets/jumpy-frames.webp', import.meta.url))
+        return json({ src: 'data:image/webp;base64,' + image.toString('base64') })
       } catch (error) {
         return failure(error)
       }

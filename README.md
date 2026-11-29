@@ -13,9 +13,9 @@ A five-step 3D-printing workshop for a child, as a [DeepSeek Harness](https://gi
 
 ## Jumpy, the pet
 
-The overview page is home to **Jumpy** (跳跳). It has arms, legs, eyebrows and five faces: dancing while a job runs, asleep when the printer idles, dozing when paused, dizzy with `!` over its head when the printer reports an error, and cheering with confetti when a print finishes. Every fresh report throws it an extra kick, it blinks, its eyes follow your pointer and it leaps with sparkles when you poke it. A **Bigger / Smaller** button enlarges it to 1.75×.
+**Jumpy** (跳跳) is a red panda cub with a turquoise neckerchief. It tilts its head when idle, kicks to the beat during a print, curls around its striped tail when paused, lowers its ears on error, and claps to celebrate a finished print. Tap it to see it touch a paw to its cheek or use **Bigger / Smaller** to see it at 1.75×.
 
-Its dance is driven by the printer's own **speed mode** (`spd_mag`: silent 50, standard 100, sport 124–166), falling back to how fast progress is moving. Faster prints beat faster and jump higher; the choreography picks from six moves — bounce, sway, wiggle, jump, spin, tiptoe — biased by speed, and each move brings its own face (`^^` eyes, a grin, a tongue out, star eyes, an open mouth) plus drifting music notes. So it keeps changing instead of looping.
+The printer speed controls the dance tempo. The idle head turn, dancing kick and celebratory clap each play a sequence of twelve drawings registered to the same ground line.
 
 Under the pet, a **rhythm strip** makes the link visible: the beat pips march on every beat that moves the body, a bar fills with the printer's speed mode, and the live rate reads `N Hz`.
 
