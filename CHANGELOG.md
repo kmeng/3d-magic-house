@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Added printable models for all ten idea cards and shared solid geometry for preview and STL export.
+- Fixed the adjustment panel and added natural-language edits for keychain lettering, hole diameter and corner radius.
+
 ## 0.8.1
 
 - **「让 AI 再改一版」 now works on any open project**, not only right after a run: it rebuilds the
