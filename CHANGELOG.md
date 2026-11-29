@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- A **rhythm strip** under Jumpy makes the link visible: the beat pips march on every beat that moves
+  the body, a speed bar fills from the printer's speed mode (silent 50 → ludicrous 166), and the live
+  beat rate is printed as `N Hz`. The caption now names the mode too (`跟着打印的节奏在抖 · 狂飙`).
+- The strip is drawn in the pet's own frame, so it can never drift out of sync, and its text follows
+  the theme ink of the card it sits on.
+
 ## 0.6.0
 
 - Jumpy's dance is driven by the printer's **speed mode** (`spd_mag` / `spd_lvl`, now read from the

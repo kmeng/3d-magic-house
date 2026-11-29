@@ -34,7 +34,7 @@ function makeNode(type) {
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', shadowColor: '', shadowBlur: 0,
     setTransform() {}, clearRect() {},
     beginPath() {}, closePath() {},
-    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {},
+    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {}, fillRect() {},
     save() {}, restore() {}, translate() {}, rotate() {}, fillText() {},
     createRadialGradient() { return { addColorStop() {} } },
     createLinearGradient() { return { addColorStop() {} } },
@@ -197,7 +197,7 @@ const printerView = {
   print: {
     state: 'running', progress: 63, remainingMinutes: 12, layer: 30, layers: 48,
     nozzle: 219.4, nozzleTarget: 220, bed: 60.1, bedTarget: 60, chamber: 31,
-    job: '乌龟存钱罐', wifi: '-52dBm', error: 0, updatedAt: '',
+    job: '乌龟存钱罐', wifi: '-52dBm', error: 0, speedMagnitude: 166, speedLevel: 3, updatedAt: '',
   },
   reports: 7,
   lastReportAt: '',
@@ -389,6 +389,7 @@ expectAll(text, [
   ['star badge', '3'],
   ['pet name', '跳跳'],
   ['pet dancing caption', '跟着打印的节奏在抖'],
+  ['pet speed mode', '狂飙'],
 ], 'the live overview page')
 if ((canvasDraw.byId['magic-pet'] || 0) < 5) throw new Error('the pet never painted: ' + JSON.stringify(canvasDraw.byId))
 if ((canvasDraw.byId['magic-canvas'] || 0) !== 0) throw new Error('the overview page must not paint the 3D canvas')

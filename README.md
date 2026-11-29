@@ -17,6 +17,8 @@ The overview page is home to **Jumpy** (跳跳). It has arms, legs, eyebrows and
 
 Its dance is driven by the printer's own **speed mode** (`spd_mag`: silent 50, standard 100, sport 124–166), falling back to how fast progress is moving. Faster prints beat faster and jump higher; the choreography picks from six moves — bounce, sway, wiggle, jump, spin, tiptoe — biased by speed, and each move brings its own face (`^^` eyes, a grin, a tongue out, star eyes, an open mouth) plus drifting music notes. So it keeps changing instead of looping.
 
+Under the pet, a **rhythm strip** makes the link visible: the beat pips march on every beat that moves the body, a bar fills with the printer's speed mode, and the live rate reads `N Hz`.
+
 There is no accelerometer involved — macOS exposes none to a browser page — so the shake is derived from the printer's own telemetry (state, progress, layer changes) rather than the desk's actual vibration. Motion respects `prefers-reduced-motion`.
 
 ## AI modelling, colours, materials, STL

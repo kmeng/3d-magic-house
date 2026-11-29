@@ -216,6 +216,11 @@ window.__ModuleLoader__.load({
       'pet.dizzy': '打印机报错了，有点晕',
       'pet.enlarge': '放大',
       'pet.shrink': '缩小',
+      'pet.rhythm': '节奏',
+      'speed.silent': '静音',
+      'speed.standard': '标准',
+      'speed.sport': '运动',
+      'speed.ludicrous': '狂飙',
       'pet.hint': '抖动的强度来自打印机的状态推送：在打印才抖，进度走得越快抖得越厉害。这不是加速度计。',
       'startThis': '开始做这个',
       'aiModel': '让 AI 帮我建模',
@@ -435,6 +440,11 @@ window.__ModuleLoader__.load({
       'pet.dizzy': 'The printer reported an error',
       'pet.enlarge': 'Bigger',
       'pet.shrink': 'Smaller',
+      'pet.rhythm': 'Rhythm',
+      'speed.silent': 'Silent',
+      'speed.standard': 'Standard',
+      'speed.sport': 'Sport',
+      'speed.ludicrous': 'Ludicrous',
       'pet.hint': 'The shake comes from the printer\'s own status reports: it dances only while a job runs, and harder when progress moves faster. No accelerometer involved.',
       'startThis': 'Start this one',
       'aiModel': 'Let the AI model it',
@@ -1781,7 +1791,8 @@ window.__ModuleLoader__.load({
     // ── the pet ────────────────────────────────────────────────────────────
     // Jumpy dances to the printer's own telemetry: it only dances while a job
     // runs, each fresh report throws a kick, and a poke makes it leap.
-    var PET_BASE = { width: 240, height: 176 }
+    var PET_BASE = { width: 240, height: 204 }
+    var PET_STRIP = 26
     var PET_SCALE = { normal: 1, large: 1.75 }
 
     function petSnapshot(print) {
@@ -1869,8 +1880,19 @@ window.__ModuleLoader__.load({
         var blinking = 0
         var pokedAt = -10
         var speed = 0.6
+        var beatsPerSecond = 0
         var dance = { move: PET_MOVES[0], beatsLeft: 0 }
         var notes = []
+        // The strip sits on the card, not a dark console, so its text follows the
+        // theme ink the host already puts on this subtree.
+        var ink = '#1b1f24'
+        try {
+          var style = typeof window !== 'undefined' && window.getComputedStyle ? window.getComputedStyle(canvas.parentElement) : null
+          var resolved = style ? String(style.getPropertyValue('--mh-ink') || '').trim() : ''
+          if (resolved !== '') ink = resolved
+        } catch (error) {
+          // A blocked style read keeps the light default.
+        }
 
         var drawFace = function (face, cx, cy, lookX, lookY, awake, blush) {
           context.strokeStyle = '#3a2416'
@@ -1990,7 +2012,7 @@ window.__ModuleLoader__.load({
           context.clearRect(0, 0, PET_BASE.width, PET_BASE.height)
 
           var cx = PET_BASE.width / 2
-          var groundY = PET_BASE.height - 18
+          var groundY = PET_BASE.height - PET_STRIP - 10
           var lift = body.offset + pose.lift
           var squash = Math.max(-0.26, Math.min(0.26, body.velocity * 0.045))
           var radiusX = 38 * (1 - squash * 0.5)
@@ -2111,6 +2133,51 @@ window.__ModuleLoader__.load({
             }
           }
 
+          // The rhythm strip: the same beat that moves the body, made visible.
+          var stripY = PET_BASE.height - PET_STRIP
+          context.strokeStyle = 'rgba(122,132,148,0.35)'
+          context.lineWidth = 1
+          context.beginPath()
+          context.moveTo(18, stripY)
+          context.lineTo(PET_BASE.width - 18, stripY)
+          context.stroke()
+
+          var pips = 10
+          var active = Math.floor(beat * pips)
+          for (var pip = 0; pip < pips; pip += 1) {
+            var pipX = 22 + pip * 12
+            var lit = running && pip === active
+            var recent = running && pip < active
+            context.beginPath()
+            context.arc(pipX, stripY + 9, lit ? 4 : 2.6, 0, Math.PI * 2)
+            context.fillStyle = lit ? '#3ddbc4'
+              : recent ? 'rgba(61,219,196,0.45)'
+                : 'rgba(122,132,148,0.3)'
+            context.fill()
+            if (lit) {
+              context.shadowColor = 'rgba(61,219,196,0.8)'
+              context.shadowBlur = 10
+              context.fill()
+              context.shadowBlur = 0
+            }
+          }
+
+          // Speed bar: how hard the printer is running right now.
+          var barX = 22
+          var barY = stripY + 17
+          var barW = 120
+          context.fillStyle = 'rgba(122,132,148,0.22)'
+          context.fillRect(barX, barY, barW, 3)
+          var fill = Math.max(0, Math.min(1, (speed - 0.4) / 1.3))
+          context.fillStyle = running ? 'rgba(61,219,196,0.85)' : 'rgba(122,132,148,0.4)'
+          context.fillRect(barX, barY, barW * fill, 3)
+
+          context.fillStyle = ink
+          context.globalAlpha = running ? 0.9 : 0.5
+          context.font = '600 10px ui-monospace, monospace'
+          context.fillText(running ? (beatsPerSecond.toFixed(1) + ' Hz') : '--', barX + barW + 10, barY + 4)
+          context.globalAlpha = 1
+
           // Music notes drift up while it dances, more of them when it is fast.
           if (running) {
             if (notes.length === 0) {
@@ -2155,7 +2222,7 @@ window.__ModuleLoader__.load({
           }
 
           if (running) {
-            var beatsPerSecond = 1.3 + speed * 2.2
+            beatsPerSecond = 1.3 + speed * 2.2
             beat += delta * beatsPerSecond
             if (beat >= 1) {
               beat -= 1
@@ -2238,6 +2305,10 @@ window.__ModuleLoader__.load({
         pokeTimer.current = setTimeout(function () { setPoking(false) }, 1200)
       }
 
+      var speedName = snapshot.speed === null ? ''
+        : snapshot.speed <= 70 ? 'silent'
+          : snapshot.speed <= 110 ? 'standard'
+            : snapshot.speed <= 140 ? 'sport' : 'ludicrous'
       var caption = mood === 'dance' ? 'dancing'
         : mood === 'sleepy' ? 'paused'
           : mood === 'cheer' ? 'done'
@@ -2255,7 +2326,8 @@ window.__ModuleLoader__.load({
         }),
         h('div', { className: 'mh-petMeta' },
           h('span', { className: 'mh-petName' }, T('pet.name')),
-          h('span', { className: 'mh-kicker' }, T('pet.' + caption))),
+          h('span', { className: 'mh-kicker' },
+            T('pet.' + caption) + (speedName === '' ? '' : ' · ' + T('speed.' + speedName)))),
         h('button', {
           type: 'button',
           className: 'mh-petSize',
