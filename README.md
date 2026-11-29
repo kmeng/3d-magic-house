@@ -1,5 +1,8 @@
 # 3D magic house · 3D魔法屋
 
+[![npm](https://img.shields.io/npm/v/dsh-3d-magic-house)](https://www.npmjs.com/package/dsh-3d-magic-house)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A five-step 3D-printing workshop for a child, as a [DeepSeek Harness](https://github.com/deepseek-ai/dsh) plugin. It lives in the left sidebar and walks a kid from *"what should I make"* to *"look, it's done, I got a star"* on a **Bambu Lab P2S**.
 
 > ⚠️ The panel is a workshop, not a slicer. It never slices, never starts a print, and never talks to Bambu's cloud.
