@@ -11,6 +11,12 @@ A five-step 3D-printing workshop for a child, as a [DeepSeek Harness](https://gi
 
 [中文说明 →](README.zh.md)
 
+## Doudou, the pet
+
+The overview page has a small pet. It only dances while a job is running, and every fresh report from the printer throws an extra kick, with the amplitude following how fast progress is moving. It sleeps when the printer idles or pauses, blinks, follows your pointer with its eyes, and hops when you poke it.
+
+There is no accelerometer involved — macOS exposes none to a browser page — so the shake is derived from the printer's own telemetry (state, progress, layer changes) rather than the desk's actual vibration. Motion respects `prefers-reduced-motion`.
+
 ## Five pages, one job each
 
 The panel is split the way slicers and printer hosts split their work — Bambu Studio puts setup, preview and monitoring on separate tabs, OctoPrint gives state, files and temperature their own pages. Here each tab is one step of the flow, the tab still needing work is marked, and the last page is remembered.

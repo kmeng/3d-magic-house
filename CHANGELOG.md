@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- The overview page now has **Doudou**, a pet that dances while a job runs and sleeps when it
+  does not. Its shake is driven by the printer's own reports — each new report is a kick, and faster
+  progress shakes harder — because macOS exposes no accelerometer to a page. It blinks, follows the
+  pointer and hops when poked, and respects `prefers-reduced-motion`.
+- The printer snapshot poll dropped from 4 s to 2 s so the pet (and the console) react quickly.
+
 ## 0.2.0
 
 - The panel is now **five pages** behind a tab bar — Overview, Ideas, Design, Projects, Printer —

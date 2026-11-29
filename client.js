@@ -206,7 +206,13 @@ window.__ModuleLoader__.load({
       'printer.noJob': '当前没有打印任务',
       'printer.signal': '信号',
       'printer.updated': '更新于',
-      'printer.source': '局域网 MQTT · 只读'
+      'printer.source': '局域网 MQTT · 只读',
+      'pet.name': '抖抖',
+      'pet.dancing': '跟着打印的节奏在抖',
+      'pet.paused': '睡着了（打印被暂停）',
+      'pet.idle': '睡着了（打印机没在打）',
+      'pet.tap': '戳一下',
+      'pet.hint': '抖动的强度来自打印机的状态推送：在打印才抖，进度走得越快抖得越厉害。这不是加速度计。'
     }
 
     var EN = {
@@ -391,7 +397,13 @@ window.__ModuleLoader__.load({
       'printer.noJob': 'No job right now',
       'printer.signal': 'signal',
       'printer.updated': 'updated',
-      'printer.source': 'LAN MQTT · read-only'
+      'printer.source': 'LAN MQTT · read-only',
+      'pet.name': 'Doudou',
+      'pet.dancing': 'Dancing to the print',
+      'pet.paused': 'Asleep (print paused)',
+      'pet.idle': 'Asleep (printer idle)',
+      'pet.tap': 'Poke me',
+      'pet.hint': 'The shake comes from the printer\'s own status reports: it dances only while a job runs, and harder when progress moves faster. No accelerometer involved.'
     }
 
     var STAGES = ['idea', 'design', 'printing', 'done']
@@ -562,7 +574,7 @@ window.__ModuleLoader__.load({
       useEffect(function () {
         live.current = true
         void poll()
-        var timer = setInterval(function () { void poll() }, 4000)
+        var timer = setInterval(function () { void poll() }, 2000)
         return function () {
           live.current = false
           clearInterval(timer)
@@ -1445,6 +1457,296 @@ window.__ModuleLoader__.load({
     }
 
 
+    // ── the pet ────────────────────────────────────────────────────────────
+    // Doudou is driven by real telemetry: it only dances while a job runs, and
+    // each fresh report (progress or layer moving) throws an extra kick.
+    var PET_SIZE = { width: 240, height: 176 }
+
+    function petSnapshot(print) {
+      if (print === null || typeof print !== 'object') return { state: 'idle', progress: null, layer: null, heat: 0 }
+      return {
+        state: typeof print.state === 'string' ? print.state : 'idle',
+        progress: typeof print.progress === 'number' ? print.progress : null,
+        layer: typeof print.layer === 'number' ? print.layer : null,
+        heat: typeof print.nozzle === 'number' ? Math.max(0, Math.min(1, print.nozzle / 250)) : 0
+      }
+    }
+
+    function Pet(props) {
+      var canvasRef = useRef(null)
+      var print = props.print || null
+      var snapshot = petSnapshot(print)
+      snapshot.reports = typeof props.reports === 'number' ? props.reports : 0
+      var live = useRef(snapshot)
+      var [pokes, setPokes] = useState(0)
+      var redraw = useRef(null)
+      live.current = snapshot
+      var dancing = snapshot.state === 'running'
+      var mood = dancing ? 'dancing' : snapshot.state === 'pause' ? 'paused' : 'idle'
+
+      useEffect(function () {
+        var canvas = canvasRef.current
+        if (!canvas || typeof canvas.getContext !== 'function') return
+        var ratio = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)
+        var width = PET_SIZE.width
+        var height = PET_SIZE.height
+        canvas.width = Math.round(width * ratio)
+        canvas.height = Math.round(height * ratio)
+        canvas.style.width = width + 'px'
+        canvas.style.height = height + 'px'
+        var context = canvas.getContext('2d')
+        if (!context) return
+        context.setTransform(ratio, 0, 0, ratio, 0, 0)
+
+        var reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        var pointer = { x: 0, y: 0, inside: false }
+        var body = { offset: 0, velocity: 0, wobble: 0, wobbleVelocity: 0 }
+        var clock = 0
+        var beat = 0
+        var previous = { reports: live.current.reports, progress: live.current.progress }
+        var blinkAt = 1.6
+        var blinking = 0
+
+        var draw = function () {
+          var state = live.current
+          var running = state.state === 'running'
+          var intensity = running ? 0.62 : state.state === 'pause' ? 0.14 : 0.06
+          var heat = state.heat
+
+          context.clearRect(0, 0, width, height)
+
+          // Floor shadow: squashes with the body.
+          var shadowScale = 1 - Math.min(0.35, Math.abs(body.offset) / 90)
+          context.beginPath()
+          context.ellipse(width / 2, height - 26, 44 * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2)
+          context.fillStyle = 'rgba(15, 23, 34, 0.22)'
+          context.fill()
+
+          // Antenna glow follows the intensity.
+          var tipY = height - 150 + body.offset
+          context.strokeStyle = 'rgba(61, 219, 196, 0.75)'
+          context.lineWidth = 2
+          context.beginPath()
+          context.moveTo(width / 2, tipY + 16)
+          context.lineTo(width / 2, tipY + 4)
+          context.stroke()
+          context.beginPath()
+          context.arc(width / 2, tipY, 4.5, 0, Math.PI * 2)
+          context.fillStyle = running ? '#3ddbc4' : 'rgba(61, 219, 196, 0.45)'
+          context.shadowColor = 'rgba(61, 219, 196, ' + (running ? 0.75 : 0.25) + ')'
+          context.shadowBlur = running ? 14 : 6
+          context.fill()
+          context.shadowBlur = 0
+
+          var squash = Math.max(-0.22, Math.min(0.22, body.velocity * 0.05))
+          var radiusX = 36 * (1 - squash * 0.5)
+          var radiusY = 34 * (1 + squash * 0.6)
+          var cx = width / 2
+          var cy = height - 74 + body.offset
+          var tilt = body.wobble
+
+          context.save()
+          context.translate(cx, cy)
+          context.rotate(tilt)
+
+          // Body: a warm jelly that runs hotter with the nozzle.
+          var gradient = context.createRadialGradient(-10, -16, 6, 0, 0, 48)
+          gradient.addColorStop(0, heat > 0.55 ? '#ffc281' : '#f6b678')
+          gradient.addColorStop(1, heat > 0.55 ? '#e0662b' : '#c9742f')
+          context.beginPath()
+          context.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2)
+          context.fillStyle = gradient
+          context.fill()
+          context.strokeStyle = 'rgba(90, 48, 20, 0.35)'
+          context.lineWidth = 1.5
+          context.stroke()
+
+          // Belly.
+          context.beginPath()
+          context.ellipse(0, 9, radiusX * 0.6, radiusY * 0.52, 0, 0, Math.PI * 2)
+          context.fillStyle = 'rgba(255, 240, 224, 0.55)'
+          context.fill()
+
+          // Ears.
+          context.fillStyle = '#c9742f'
+          context.beginPath()
+          context.ellipse(-24, -30, 7, 10, -0.35, 0, Math.PI * 2)
+          context.fill()
+          context.beginPath()
+          context.ellipse(24, -30, 7, 10, 0.35, 0, Math.PI * 2)
+          context.fill()
+
+          // Eyes: they follow the pointer, and blink on their own.
+          var lookX = pointer.inside ? Math.max(-3, Math.min(3, pointer.x * 4)) : 0
+          var lookY = pointer.inside ? Math.max(-2, Math.min(2, pointer.y * 3)) : 0
+          var asleep = !running && state.state !== 'pause'
+          for (var side = -1; side <= 1; side += 2) {
+            var eyeX = side * 12
+            var eyeY = -6
+            if (blinking > 0 || asleep) {
+              context.strokeStyle = '#3a2416'
+              context.lineWidth = 2
+              context.beginPath()
+              context.moveTo(eyeX - 5, eyeY)
+              context.quadraticCurveTo(eyeX, eyeY + 3, eyeX + 5, eyeY)
+              context.stroke()
+              continue
+            }
+            context.beginPath()
+            context.arc(eyeX, eyeY, 6.5, 0, Math.PI * 2)
+            context.fillStyle = '#fffaf3'
+            context.fill()
+            context.beginPath()
+            context.arc(eyeX + lookX, eyeY + lookY, 3.4, 0, Math.PI * 2)
+            context.fillStyle = '#2b1a0e'
+            context.fill()
+          }
+
+          // Mouth: a happy gasp while dancing.
+          context.strokeStyle = '#3a2416'
+          context.lineWidth = 1.8
+          context.beginPath()
+          if (running) {
+            context.arc(0, 12, 5, 0, Math.PI * 2)
+            context.fillStyle = 'rgba(58, 36, 22, 0.75)'
+            context.fill()
+          } else {
+            context.arc(0, 8, 7, 0.25, Math.PI - 0.25)
+            context.stroke()
+          }
+
+          // Cheeks.
+          context.fillStyle = 'rgba(214, 92, 60, 0.35)'
+          context.beginPath()
+          context.ellipse(-22, 8, 6, 4, 0, 0, Math.PI * 2)
+          context.fill()
+          context.beginPath()
+          context.ellipse(22, 8, 6, 4, 0, 0, Math.PI * 2)
+          context.fill()
+          context.restore()
+
+          // Sparkles while it dances.
+          if (running) {
+            for (var spark = 0; spark < 3; spark += 1) {
+              var angle = clock * (1.4 + spark * 0.5) + spark * 2.1
+              var radius = 58 + spark * 9
+              var sx = cx + Math.cos(angle) * radius
+              var sy = cy + Math.sin(angle * 1.3) * (radius * 0.55)
+              var flicker = 0.35 + 0.65 * Math.abs(Math.sin(clock * 3 + spark))
+              context.fillStyle = 'rgba(61, 219, 196, ' + (0.5 * flicker) + ')'
+              context.beginPath()
+              context.arc(sx, sy, 2.4 * flicker + 1, 0, Math.PI * 2)
+              context.fill()
+            }
+          } else {
+            // Zzz.
+            context.fillStyle = 'rgba(160, 178, 198, 0.75)'
+            context.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace'
+            for (var z = 0; z < 3; z += 1) {
+              var zy = cy - 44 - z * 14 - ((clock * 10 + z * 6) % 14)
+              context.fillText('z', cx + 44 + z * 7, zy)
+            }
+          }
+        }
+
+        var frame = function (now) {
+          var delta = Math.min(0.05, (now - clock * 1000) / 1000 || 0.016)
+          clock = now / 1000
+          var state = live.current
+          var running = state.state === 'running'
+          var target = running ? 0.62 : state.state === 'pause' ? 0.14 : 0.06
+
+          // Each new report from the printer is a kick; progress moving adds more.
+          if (state.reports !== previous.reports) {
+            var gained = state.progress !== null && previous.progress !== null ? state.progress - previous.progress : 0
+            var kick = 26 + Math.max(0, Math.min(30, gained * 6))
+            body.velocity -= running ? kick : 8
+            body.wobbleVelocity += (Math.random() - 0.5) * (running ? 0.08 : 0.02)
+            previous.reports = state.reports
+            previous.progress = state.progress
+          }
+
+          // A steady rumble while printing.
+          if (running) {
+            beat += delta * (2.4 + target * 2)
+            if (beat >= 1) {
+              beat -= 1
+              body.velocity -= 9 + target * 10
+              body.wobbleVelocity += (Math.random() - 0.5) * 0.06
+            }
+          } else {
+            beat += delta * 0.4
+          }
+
+          // Spring back to rest.
+          var stiffness = 46
+          var damping = 7.5
+          body.velocity += (-stiffness * body.offset - damping * body.velocity) * delta
+          body.offset += body.velocity * delta
+          body.wobbleVelocity += (-stiffness * body.wobble - damping * body.wobbleVelocity) * delta
+          body.wobble += body.wobbleVelocity * delta
+
+          // Blink every few seconds when awake.
+          if (running) {
+            if (clock > blinkAt) { blinking = 0.14; blinkAt = clock + 2.6 + Math.random() * 3 }
+            if (blinking > 0) blinking -= delta
+          }
+
+          draw()
+          raf = requestAnimationFrame(frame)
+        }
+
+        redraw.current = draw
+        var raf = 0
+        if (reduced || typeof requestAnimationFrame !== 'function') {
+          // Static frame for reduced motion (and for environments without rAF).
+          var isRunning = live.current.state === 'running'
+          body.velocity = isRunning ? 12 : 0
+          body.offset = isRunning ? 6 : 0
+          clock = 0.8
+          draw()
+          return
+        }
+        raf = requestAnimationFrame(frame)
+
+        var onMove = function (event) {
+          var rect = canvas.getBoundingClientRect()
+          pointer.x = (event.clientX - rect.left) / rect.width - 0.5
+          pointer.y = (event.clientY - rect.top) / rect.height - 0.5
+          pointer.inside = true
+        }
+        var onLeave = function () { pointer.inside = false }
+        canvas.addEventListener('pointermove', onMove)
+        canvas.addEventListener('pointerleave', onLeave)
+        return function () {
+          redraw.current = null
+          cancelAnimationFrame(raf)
+          canvas.removeEventListener('pointermove', onMove)
+          canvas.removeEventListener('pointerleave', onLeave)
+        }
+      }, [pokes])
+
+      // New telemetry repaints once, so the face changes even without a frame
+      // loop (reduced motion, hidden tab, or a renderer without rAF).
+      useEffect(function () {
+        if (typeof redraw.current === 'function') redraw.current()
+      }, [snapshot.state, snapshot.progress, snapshot.reports, snapshot.heat])
+
+      return h('div', { className: 'mh-petCard' },
+        h('canvas', {
+          ref: canvasRef,
+          className: 'mh-pet',
+          'data-testid': 'magic-pet',
+          role: 'img',
+          'aria-label': T('pet.name') + ' · ' + T('pet.' + mood),
+          onClick: function () { setPokes(function (value) { return value + 1 }) }
+        }),
+        h('div', { className: 'mh-petMeta' },
+          h('span', { className: 'mh-petName' }, T('pet.name')),
+          h('span', { className: 'mh-kicker' }, T('pet.' + mood))))
+    }
+
     // ── printer card ───────────────────────────────────────────────────────
     /** The device page: a read-only console over the printer's LAN telemetry. */
     function PrinterCard(props) {
@@ -1734,6 +2036,7 @@ window.__ModuleLoader__.load({
             stat(T('printer.layer'), livePrint && typeof livePrint.layer === 'number' ? livePrint.layer + '/' + (livePrint.layers || '–') : '—')),
           h('div', { className: 'mh-grid2' },
             h('section', { className: 'mh-hero' },
+              h('div', { className: 'mh-heroMain' },
               h('div', { className: 'mh-heroHead' },
                 h(Kicker, null, T('overview.nowHeading')),
                 active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null),
@@ -1747,6 +2050,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mh-cardActions' },
                 h(Button, { variant: 'primary', onClick: function () { navigate('design') } }, T('overview.goDesign')),
                 h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue')))),
+              h(Pet, { print: livePrint, reports: printer.view ? printer.view.reports : 0 })),
             h('section', { className: 'mh-console mh-deviceMini' },
               h('div', { className: 'mh-consoleHead' },
                 h(Kicker, null, T('overview.device')),
@@ -1994,7 +2298,14 @@ window.__ModuleLoader__.load({
       '.mh-stat::after{content:\'\';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--mh-line2)}',
       '.mh-stat[data-accent=true]::after{background:var(--mh-gold)}',
       '.mh-statValue{font-size:22px;line-height:1.2;font-weight:600}',
-      '.mh-hero{border:1px solid var(--mh-line);border-radius:14px;padding:16px;background:linear-gradient(180deg,var(--mh-surface2),var(--mh-surface));display:flex;flex-direction:column;gap:8px}',
+      '.mh-hero{border:1px solid var(--mh-line);border-radius:14px;padding:16px;background:linear-gradient(180deg,var(--mh-surface2),var(--mh-surface));display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}',
+      '@media(max-width:820px){.mh-hero{grid-template-columns:minmax(0,1fr)}}',
+      '.mh-heroMain{display:flex;flex-direction:column;gap:8px;min-width:0}',
+      '.mh-petCard{display:flex;flex-direction:column;align-items:center;gap:6px;border-left:1px solid var(--mh-line);padding-left:16px}',
+      '@media(max-width:820px){.mh-petCard{border-left:0;border-top:1px solid var(--mh-line);padding:12px 0 0;flex-direction:row;gap:12px;justify-content:center}}',
+      '.mh-pet{display:block;cursor:pointer;touch-action:manipulation}',
+      '.mh-petName{font-size:12px;font-weight:600;letter-spacing:.04em}',
+      '.mh-petMeta{display:flex;flex-direction:column;align-items:center;gap:2px}',
       '.mh-heroHead{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}',
       '.mh-heroTitle{margin:0;font-size:17px;line-height:25px;font-weight:600;overflow-wrap:anywhere}',
       '.mh-heroMeta{display:flex;gap:8px;align-items:baseline;margin:0;font-size:13px;color:var(--mh-muted)}',

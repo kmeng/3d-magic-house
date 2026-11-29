@@ -20,26 +20,36 @@ const file = join(pluginDir, 'client.js')
 // ── minimal React ─────────────────────────────────────────────────────────
 const instances = new Map()
 const hosts = []
-const canvasDraw = { moveTo: 0, lineTo: 0, fill: 0, stroke: 0, clearRect: 0, fills: [] }
+const canvasDraw = { ops: [], byId: {} }
+function record(id, kind, style) {
+  canvasDraw.ops.push({ id, kind, style })
+  canvasDraw.byId[id] = (canvasDraw.byId[id] || 0) + 1
+}
 
+let lastCanvasNode = null
+function node() { return lastCanvasNode }
 function makeNode(type) {
   if (type !== 'canvas') return { style: {}, width: 0, height: 0 }
   const context = {
-    fillStyle: '', strokeStyle: '', lineWidth: 0,
-    setTransform() {}, clearRect() { canvasDraw.clearRect += 1 },
+    fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', shadowColor: '', shadowBlur: 0,
+    setTransform() {}, clearRect() {},
     beginPath() {}, closePath() {},
-    moveTo() { canvasDraw.moveTo += 1 },
-    lineTo() { canvasDraw.lineTo += 1 },
-    fill() { canvasDraw.fill += 1; canvasDraw.fills.push(this.fillStyle) },
-    stroke() { canvasDraw.stroke += 1 },
+    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, fillText() {},
+    createRadialGradient() { return { addColorStop() {} } },
+    createLinearGradient() { return { addColorStop() {} } },
+    fill() { record(node().testid || 'canvas', 'fill', this.fillStyle) },
+    stroke() { record(node().testid || 'canvas', 'stroke', this.strokeStyle) },
   }
-  return {
-    width: 0, height: 0, style: {},
+  const canvasElement = {
+    width: 0, height: 0, style: {}, testid: undefined,
     parentElement: { clientWidth: 720 },
     getContext: () => context,
     addEventListener() {}, removeEventListener() {},
-    setPointerCapture() {},
+    setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 176 }),
   }
+  lastCanvasNode = canvasElement
+  return canvasElement
 }
 let currentPass = null
 let dirtyFlag = false
@@ -137,7 +147,10 @@ function renderNode(node, path, out) {
     return
   }
   hosts.push({ type, props })
-  if (props && props.ref && typeof props.ref === 'object') props.ref.current = makeNode(type)
+  if (props && props.ref && typeof props.ref === 'object') {
+    props.ref.current = makeNode(type)
+    if (props['data-testid']) props.ref.current.testid = props['data-testid']
+  }
   if (props && props.children !== undefined) renderNode(props.children, path + '>', out)
 }
 
@@ -324,7 +337,7 @@ if (offline) {
   expectAll(ideas, [['idea fallback', '暂时没有灵感卡'], ['spinner still there', '创意转盘']], 'the offline ideas page')
   const design = await goTab('设计')
   expectAll(design, [['viewport chrome', '视口'], ['build volume label', '256 × 256 × 256 mm']], 'the offline design page')
-  if (canvasDraw.fill < 6) throw new Error('the 3D canvas did not paint the default solid')
+  if ((canvasDraw.byId['magic-canvas'] || 0) < 6) throw new Error('the 3D canvas did not paint the default solid')
   const projectsPage = await goTab('作品')
   expectAll(projectsPage, [['board heading', '我的清单'], ['checklist', '打印前检查'], ['safety', '安全四条']], 'the offline projects page')
   const printer = await goTab('打印机')
@@ -340,9 +353,12 @@ expectAll(text, [
   ['live progress ring', '63'],
   ['live state caption', '打印中'],
   ['star badge', '3'],
+  ['pet name', '抖抖'],
+  ['pet dancing caption', '跟着打印的节奏在抖'],
 ], 'the live overview page')
-if (canvasDraw.fill !== 0) throw new Error('the overview page must not paint the 3D canvas')
-console.log('PASS overlay: five tabs, hero, stats, device mini with a live ring')
+if ((canvasDraw.byId['magic-pet'] || 0) < 5) throw new Error('the pet never painted: ' + JSON.stringify(canvasDraw.byId))
+if ((canvasDraw.byId['magic-canvas'] || 0) !== 0) throw new Error('the overview page must not paint the 3D canvas')
+console.log('PASS overlay: five tabs, hero with the dancing pet, stats, device mini with a live ring')
 
 // ── ideas page ───────────────────────────────────────────────────────────
 let view = await goTab('灵感')
@@ -363,9 +379,9 @@ if (options.whenDraftExists !== 'append') throw new Error('the AI handoff does n
 console.log('PASS ideas: cards render, the AI handoff carries the card into a new session')
 
 // ── design page ──────────────────────────────────────────────────────────
-const beforeDrawing = canvasDraw.fill
+const beforeDrawing = canvasDraw.byId['magic-canvas'] || 0
 view = await goTab('设计')
-if (canvasDraw.fill <= beforeDrawing) throw new Error('the design page never painted the canvas')
+if ((canvasDraw.byId['magic-canvas'] || 0) <= beforeDrawing) throw new Error('the design page never painted the 3D canvas')
 expectAll(view, [
   ['viewport label', '视口'],
   ['default volume', '192.0 cm³'],

@@ -1,6 +1,6 @@
 {
   "name": "dsh-3d-magic-house",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "3D 魔法屋 — a five-step print workshop for a child: find an idea, size it in a 3D view, queue it, watch the printer, collect stars. Bambu Lab P2S, LAN read-only.",
   "license": "MIT",
