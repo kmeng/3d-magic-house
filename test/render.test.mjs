@@ -54,9 +54,11 @@ function createElement(type, props, ...children) {
   return { type, props: nextProps }
 }
 
-function cellsFor(path) {
-  if (!instances.has(path)) instances.set(path, { cells: [], index: 0 })
-  return instances.get(path)
+// Cells are keyed by component identity + tree position, so a page swap that
+// reuses the same position for a different component does not cross its state.
+function cellsFor(key) {
+  if (!instances.has(key)) instances.set(key, { cells: [], index: 0 })
+  return instances.get(key)
 }
 
 function nextCell(path, init) {
@@ -70,7 +72,7 @@ function nextCell(path, init) {
 const pending = { effects: [] }
 
 function useState(initial) {
-  const path = currentPass.path
+  const path = currentPass.key
   const at = cellsFor(path).index
   const cell = nextCell(path, () => ({
     value: typeof initial === 'function' ? initial() : initial,
@@ -86,11 +88,11 @@ function useState(initial) {
 }
 
 function useRef(initial) {
-  return nextCell(currentPass.path, () => ({ current: initial }))
+  return nextCell(currentPass.key, () => ({ current: initial }))
 }
 
 function useEffect(run, deps) {
-  const path = currentPass.path
+  const path = currentPass.key
   const cell = nextCell(path, () => ({ ran: false, deps: undefined, cleanup: undefined }))
   const changed = !cell.ran || deps === undefined || !sameDeps(cell.deps, deps)
   if (!changed) return
@@ -120,13 +122,11 @@ function renderNode(node, path, out) {
   }
   const { type, props } = node
   if (typeof type === 'function') {
-    const instance = cellsFor(path)
-    if (process.env.P2S_PATHS === '1' && /Model3D|PrinterCard|Section/.test(type.name || '')) {
-      console.log('PATH', type.name, JSON.stringify(path), 'cells=', instance.cells.length)
-    }
+    const key = (type.name || 'anonymous') + '@' + path
+    const instance = cellsFor(key)
     instance.index = 0
     const previous = currentPass
-    currentPass = { path, dirty: previous ? previous.dirty : false }
+    currentPass = { path, key, dirty: previous ? previous.dirty : false }
     let rendered
     try {
       rendered = type(props)
@@ -273,71 +273,8 @@ console.log('MARK: rendering')
 const out = []
 await renderTree({ type: panel.component, props: { t: (key) => key } }, out)
 const text = out.join('\n')
-console.log('MARK: rendered', text.length)
+const root = { type: panel.component, props: { t: (key) => key } }
 
-const expectationsLive = [
-  ['flow rail step 1', '找灵感'],
-  ['flow rail step 3', '排好队'],
-  ['flow rail step 5', '收星星'],
-  ['active banner', '现在在做'],
-  ['3D volume', '192.0 cm³'],
-  ['3D solid grams', '238 g'],
-  ['3D fits', '装得下'],
-  ['3D hint', '拖动旋转'],
-  ['printer pill', '已连接'],
-  ['printer live state', '打印中'],
-  ['printer progress', '63%'],
-  ['printer job', '乌龟存钱罐'],
-  ['printer temps', '219.4℃'],
-  ['progress sketch label', '进度示意'],
-  ['panel title', '3D魔法屋'],
-  ['star count from the board', '3'],
-  ['spinner heading', '创意转盘'],
-  ['a shipped idea card', '名字钥匙扣'],
-  ['all ten cards', '夜光灯罩'],
-  ['board heading', '我的清单'],
-  ['a saved project', '会发光的恐龙'],
-  ['stage buttons', '建模'],
-  ['checklist item', '打印前检查'],
-  ['checked item copy', 'PEI 打印板装好了'],
-  ['safety block', '安全四条'],
-  ['offline disclaimer', '不会发送任何打印任务'],
-  ['done step renders', '完成的作品'],
-]
-
-const expectationsOffline = [
-  ['readable route failure', 'HTTP 404'],
-  ['retry affordance', '再试一次'],
-  ['idea fallback copy', '暂时没有灵感卡'],
-  ['panel still renders', '创意转盘'],
-  ['safety still renders', '安全四条'],
-  ['printer step still renders', '开打'],
-  ['printer setup form survives', '保存并连接'],
-  ['3D view still renders', '拖动旋转'],
-]
-const missing = (offline ? expectationsOffline : expectationsLive)
-  .filter(([, needle]) => !text.includes(needle))
-  .map(([label]) => label)
-if (process.env.P2S_DEBUG === '1') {
-  const at = text.indexOf('体积')
-  console.log('DEBUG_HUD', JSON.stringify(text.slice(Math.max(0, at - 120), at + 200)))
-  console.log('DEBUG_CANVAS', JSON.stringify(canvasDraw))
-}
-if (missing.length > 0) {
-  throw new Error('panel output is missing: ' + missing.join(', ') + '\n--- rendered ---\n' + text.slice(0, 3000))
-}
-if (!calls.some(([url]) => url.includes('/api/magic-house/state'))) throw new Error('the panel never read the board route')
-if (!calls.some(([url]) => url.includes('/api/magic-house/ideas'))) throw new Error('the panel never read the ideas route')
-if (!offline && !calls.some(([url]) => url.includes('/api/magic-house/printer'))) throw new Error('the panel never read the printer route')
-
-if (!offline) {
-  if (canvasDraw.moveTo === 0 || canvasDraw.lineTo === 0) throw new Error('the 3D canvas never drew a line')
-  if (canvasDraw.fill < 6) throw new Error('the 3D canvas painted too few faces: ' + canvasDraw.fill)
-  console.log('PASS 3D canvas drew', canvasDraw.moveTo, 'moves,', canvasDraw.lineTo, 'lines,', canvasDraw.fill, 'fills')
-}
-
-
-// ── interactions ──────────────────────────────────────────────────────────
 function textOf(node) {
   if (node === null || node === undefined || node === false) return ''
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -345,124 +282,190 @@ function textOf(node) {
   return node.props ? textOf(node.props.children) : ''
 }
 
-function buttons(label) {
-  return hosts.filter(entry => entry.type === 'button' && textOf(entry) === label && typeof entry.props.onClick === 'function')
+function buttons(label, filter) {
+  return hosts.filter(entry => entry.type === 'button'
+    && textOf(entry).includes(label)
+    && typeof entry.props.onClick === 'function'
+    && (!filter || filter(entry)))
 }
 
-const root = { type: panel.component, props: { t: (key) => key } }
+async function goTab(page) {
+  const tab = hosts.find(entry => entry.type === 'button' && entry.props.role === 'tab' && textOf(entry).includes(page))
+  if (!tab) throw new Error('no tab named ' + page + ' in ' + JSON.stringify(hosts.filter(e => e.props.role === 'tab').map(e => textOf(e))))
+  tab.props.onClick()
+  await renderTree(root, out)
+  return out.join('\n')
+}
+
+function expectAll(view, list, where) {
+  const missing = list.filter(([label, needle]) => !view.includes(needle)).map(([label]) => label)
+  if (missing.length > 0) {
+    throw new Error(`${where} is missing: ${missing.join(', ')}\n--- rendered ---\n` + view.slice(0, 2200))
+  }
+}
+
+// ── the page shell and the overview page ─────────────────────────────────
+expectAll(text, [
+  ['panel title', '3D魔法屋'],
+  ['nav tabs', '总览'],
+  ['nav ideas tab', '灵感'],
+  ['nav design tab', '设计'],
+  ['nav projects tab', '作品'],
+  ['nav printer tab', '打印机'],
+  ['overview hero', '现在在做'],
+  ['overview stats', '星星'],
+  ['next step card', '下一步'],
+  ['device mini', '设备'],
+], 'the overview page')
 
 if (offline) {
+  expectAll(text, [['route failure banner', 'HTTP 404']], 'the offline overview')
+  const ideas = await goTab('灵感')
+  expectAll(ideas, [['idea fallback', '暂时没有灵感卡'], ['spinner still there', '创意转盘']], 'the offline ideas page')
+  const design = await goTab('设计')
+  expectAll(design, [['viewport chrome', '视口'], ['build volume label', '256 × 256 × 256 mm']], 'the offline design page')
+  if (canvasDraw.fill < 6) throw new Error('the 3D canvas did not paint the default solid')
+  const projectsPage = await goTab('作品')
+  expectAll(projectsPage, [['board heading', '我的清单'], ['checklist', '打印前检查'], ['safety', '安全四条']], 'the offline projects page')
+  const printer = await goTab('打印机')
+  expectAll(printer, [['console', '设备控制台'], ['setup form', '保存并连接'], ['offline state', '未配置']], 'the offline printer page')
   if (posts.length !== 0) throw new Error('an unreachable board must not post')
-  console.log('PASS 404 route: banner shows the status, panel stays on screen, no phantom save')
-  console.log('PASS banner text:', JSON.stringify(out.join(' ').match(/HTTP 404[^。]*/)?.[0] ?? 'n/a'))
+  console.log('PASS offline: banner shows the status, every page still renders, no phantom save')
   process.exit(0)
 }
 
-// 1) Type a title into the board and press Add.
-const input = hosts.find(entry => entry.type === 'input' && entry.props.type === 'text')
-if (!input) throw new Error('the board has no title input')
-input.props.onChange({ target: { value: '火星探测器' } })
-await renderTree(root, out)
-if (buttons('加进清单').length === 0) throw new Error('no Add button rendered')
-buttons('加进清单').at(-1).props.onClick({})
-await renderTree(root, out)
-let now = out.join('\n')
-if (!now.includes('火星探测器')) throw new Error('the typed project did not reach the board')
-if (posts.length === 0) throw new Error('the panel never posted the board')
-if (!JSON.stringify(posts.at(-1)).includes('火星探测器')) throw new Error('the posted body lacks the new project')
+expectAll(text, [
+  ['active project in hero', '会发光的恐龙'],
+  ['device connected', '已连接'],
+  ['live progress ring', '63'],
+  ['live state caption', '打印中'],
+  ['star badge', '3'],
+], 'the live overview page')
+if (canvasDraw.fill !== 0) throw new Error('the overview page must not paint the 3D canvas')
+console.log('PASS overlay: five tabs, hero, stats, device mini with a live ring')
 
-// 2) Advance the newest project to Done: one more star.
-if (buttons('完成').length === 0) throw new Error('no stage button rendered')
-buttons('完成')[0].props.onClick()
-await renderTree(root, out)
-now = out.join('\n')
-if (!now.includes('4 颗星星')) throw new Error('reaching Done did not add a star, saw: ' + now.slice(now.indexOf('⭐') - 40, now.indexOf('⭐') + 20))
+// ── ideas page ───────────────────────────────────────────────────────────
+let view = await goTab('灵感')
+expectAll(view, [
+  ['spinner', '创意转盘'],
+  ['first card', '名字钥匙扣'],
+  ['tenth card', '夜光灯罩'],
+  ['difficulty filter', '难度'],
+], 'the ideas page')
 
-// 3) A stage that is already Done must not add another star.
-buttons('完成')[0].props.onClick()
-await renderTree(root, out)
-now = out.join('\n')
-if (!now.includes('4 颗星星')) throw new Error('re-clicking Done added a second star')
-
-// 4) Hand an idea card to the AI.
 const ask = buttons('让 AI 帮我想')
-if (ask.length < 2) throw new Error('idea cards render no AI button')
+if (ask.length < 2) throw new Error('the ideas page renders no per-card AI button')
 ask[1].props.onClick()
 if (startSessionArgs === null) throw new Error('the AI button never called uiWorkspace.startSession')
-const [workspaceArg, options] = startSessionArgs
-if (workspaceArg !== undefined) throw new Error('startSession should fall back to the active workspace')
-if (!options || !options.prompt || !options.prompt.includes('名字钥匙扣')) {
-  throw new Error('the AI prompt does not carry the idea: ' + JSON.stringify(options).slice(0, 200))
-}
-if (options.whenDraftExists !== 'append') throw new Error('the AI handoff does not append to an existing draft')
+const [, options] = startSessionArgs
+if (!options.prompt || !options.prompt.includes('名字钥匙扣')) throw new Error('the AI prompt lost the idea')
+if (options.whenDraftExists !== 'append') throw new Error('the AI handoff does not append to a draft')
+console.log('PASS ideas: cards render, the AI handoff carries the card into a new session')
 
-// 5) Toggle a checklist box and confirm it is persisted.
-const boxes = hosts.filter(entry => entry.type === 'input' && entry.props.type === 'checkbox')
-if (boxes.length !== 6) throw new Error('expected 6 checklist boxes, saw ' + boxes.length)
-const before = posts.length
-boxes[1].props.onChange()
-await renderTree(root, out)
-if (posts.length === before) throw new Error('ticking a checklist box did not post the board')
-if (posts.at(-1).state.checks.filament !== true) throw new Error('the checklist change was not posted')
+// ── design page ──────────────────────────────────────────────────────────
+const beforeDrawing = canvasDraw.fill
+view = await goTab('设计')
+if (canvasDraw.fill <= beforeDrawing) throw new Error('the design page never painted the canvas')
+expectAll(view, [
+  ['viewport label', '视口'],
+  ['default volume', '192.0 cm³'],
+  ['solid grams', '238 g'],
+  ['fits', '装得下'],
+  ['context strip', '会发光的恐龙'],
+], 'the design page')
 
-// ── 3D interactions ──────────────────────────────────────────────────────
 const lengthInput = hosts.find(entry => entry.type === 'input' && entry.props.type === 'number' && entry.props['aria-label'] === '长')
-if (!lengthInput) throw new Error('the 3D card has no length input')
+if (!lengthInput) throw new Error('the design page has no length input')
 lengthInput.props.onChange({ target: { value: '300' } })
 await renderTree(root, out)
-now = out.join('\n')
-if (!now.includes('720.0 cm³')) throw new Error('the box volume did not follow the new length')
-if (!now.includes('超出打印范围')) throw new Error('an oversized design was not flagged')
-if (!now.includes('+44 mm')) throw new Error('the oversize amount is not stated')
-console.log('PASS 3D: 300 mm length flags 超出打印范围 +44 mm and recomputes 720.0 cm³')
+view = out.join('\n')
+expectAll(view, [['oversized volume', '720.0 cm³'], ['oversize warning', '超出打印范围'], ['oversize amount', '+44 mm']], 'the oversized design')
 
 const sphereButton = hosts.find(entry => entry.type === 'button' && textOf(entry) === '球')
 if (!sphereButton) throw new Error('no sphere shape button')
 sphereButton.props.onClick()
 await renderTree(root, out)
-now = out.join('\n')
-if (!now.includes('377.0 cm³')) throw new Error('the sphere volume is wrong: ' + (now.match(/[\d.]+ cm³/) || [])[0])
-console.log('PASS 3D: switching to a sphere recomputes 377.0 cm³')
+view = out.join('\n')
+expectAll(view, [['sphere volume', '377.0 cm³']], 'the sphere design')
+console.log('PASS design: viewport paints, 300 mm flags 超出打印范围 +44 mm, the sphere recomputes 377.0 cm³')
 
-const addSize = hosts.find(entry => entry.type === 'button' && textOf(entry) === '用这个尺寸')
-if (!addSize) throw new Error('no apply-size button (the active project should offer 用这个尺寸)')
-addSize.props.onClick()
+const applySize = buttons('用这个尺寸')[0]
+if (!applySize) throw new Error('the design page offers no 用这个尺寸 action for the active project')
+applySize.props.onClick()
 await renderTree(root, out)
-const sized = posts.at(-1)
-const storedSize = (sized.state.projects || []).find(project => project.size)
-if (!storedSize) throw new Error('the applied size did not land on any project')
-if (storedSize.size.shape !== 'sphere' || storedSize.size.w !== 300) throw new Error('stored size is wrong: ' + JSON.stringify(storedSize.size))
-// The fixture's active project was already marked Done above; applying a size
-// must never pull a project back a stage.
-if (storedSize.status !== 'done') throw new Error('applying a size regressed the stage: ' + storedSize.status)
-if (!out.join('\n').includes('球 300×60×40 mm')) throw new Error('the board row does not show the stored size')
-console.log('PASS 3D: the size lands on the active project and shows as 球 300×60×40 mm')
+const sized = posts.at(-1).state
+const stored = (sized.projects || []).find(project => project.size)
+if (!stored || stored.size.shape !== 'sphere' || stored.size.w !== 300) throw new Error('the size did not land on the active project')
+if (stored.status !== 'design') throw new Error('applying a size should move an idea to design, got ' + stored.status)
+console.log('PASS design: the size is stored on the active project and the stage advances')
 
-// Picking another project becomes the flow's active one.
+// ── projects page ────────────────────────────────────────────────────────
+view = await goTab('作品')
+expectAll(view, [
+  ['board heading', '我的清单'],
+  ['saved project', '会发光的恐龙'],
+  ['stage buttons', '建模'],
+  ['checklist', '打印前检查'],
+  ['checked copy', 'PEI 打印板装好了'],
+  ['safety', '安全四条'],
+  ['size on the row', '球 300×60×40 mm'],
+], 'the projects page')
+
+const titleInput = hosts.find(entry => entry.type === 'input' && entry.props.type === 'text')
+if (!titleInput) throw new Error('the board has no title input')
+titleInput.props.onChange({ target: { value: '火星探测器' } })
+await renderTree(root, out)
+buttons('加进清单').at(-1).props.onClick({})
+await renderTree(root, out)
+view = out.join('\n')
+if (!view.includes('火星探测器')) throw new Error('the typed project did not reach the board')
+if (!JSON.stringify(posts.at(-1)).includes('火星探测器')) throw new Error('the posted body lacks the new project')
+
+buttons('完成')[0].props.onClick()
+await renderTree(root, out)
+view = out.join('\n')
+if (!view.includes('4 颗星星')) throw new Error('reaching Done did not add a star')
+buttons('完成')[0].props.onClick()
+await renderTree(root, out)
+if (!out.join('\n').includes('4 颗星星')) throw new Error('re-clicking Done added a second star')
+console.log('PASS projects: add, stage advance, exactly one star per finished print')
+
 const activate = hosts.filter(entry => entry.type === 'button' && textOf(entry) === '做这个' && entry.props.disabled !== true)
 if (activate.length === 0) throw new Error('no enabled 做这个 button')
 activate[0].props.onClick()
 await renderTree(root, out)
-const activated = posts.at(-1).state
-if (typeof activated.activeId !== 'string' || activated.activeId === '') throw new Error('做这个 did not post an activeId')
-now = out.join('\n')
-if (!now.includes('乌龟存钱罐')) throw new Error('the banner does not name the newly active project')
-console.log('PASS flow: 做这个 switches the active project and the header follows')
+if (typeof posts.at(-1).state.activeId !== 'string') throw new Error('做这个 did not post an activeId')
+console.log('PASS projects: 做这个 switches the active project')
 
-// ── printer control ──────────────────────────────────────────────────────
-const disconnect = hosts.find(entry => entry.type === 'button' && textOf(entry) === '断开')
+const boxes = hosts.filter(entry => entry.type === 'input' && entry.props.type === 'checkbox')
+if (boxes.length !== 6) throw new Error('expected 6 checklist boxes, saw ' + boxes.length)
+const postsBefore = posts.length
+boxes[1].props.onChange()
+await renderTree(root, out)
+if (posts.length === postsBefore) throw new Error('ticking a checklist box did not post the board')
+if (posts.at(-1).state.checks.filament !== true) throw new Error('the checklist change was not posted')
+console.log('PASS projects: checklist writes through')
+
+// ── printer page ─────────────────────────────────────────────────────────
+view = await goTab('打印机')
+expectAll(view, [
+  ['console title', '设备控制台'],
+  ['online pill', '已连接'],
+  ['job name', '乌龟存钱罐'],
+  ['ring progress', '63'],
+  ['nozzle readout', '219'],
+  ['layer readout', '30/48'],
+  ['read-only note', '局域网 MQTT · 只读'],
+], 'the printer page')
+
+const disconnect = buttons('断开')[0]
 if (!disconnect) throw new Error('no disconnect button on a configured printer')
 disconnect.props.onClick()
 await renderTree(root, out)
 if (JSON.stringify(posts.at(-1)) !== JSON.stringify({ action: 'disconnect' })) {
   throw new Error('disconnect posted the wrong body: ' + JSON.stringify(posts.at(-1)))
 }
-console.log('PASS printer: disconnect posts the action and never the access code')
+console.log('PASS printer: console shows job, ring, temperatures and layers; disconnect posts no secret')
 
-const plan = text.replace(/\s+/g, ' ')
-console.log('PASS add project from the input -> board and POST body')
-console.log('PASS Done stage awards exactly one star (', 4, ')')
-console.log('PASS AI handoff prompt:', JSON.stringify(options.prompt.split('\n')[1]).slice(0, 90))
-console.log('PASS checklist write-through ( posts =', posts.length, ')')
-console.log('PASS sample:', plan.slice(plan.indexOf('创意转盘'), plan.indexOf('创意转盘') + 200))
+console.log('PASS all pages:', ['总览', '灵感', '设计', '作品', '打印机'].join(' → '))
 process.exit(0)

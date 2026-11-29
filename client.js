@@ -163,7 +163,50 @@ window.__ModuleLoader__.load({
       'doneEmpty': '还没有完成的作品。打完一件，在清单里点「完成」，这里就会记下来。',
       'doneAgain': '再挑一个',
       'starsBig': '颗',
-      'flowAllDone': '五步都走完了，厉害！'
+      'flowAllDone': '五步都走完了，厉害！',
+      'page.overview': '总览',
+      'page.ideas': '灵感',
+      'page.design': '设计',
+      'page.projects': '作品',
+      'page.printer': '打印机',
+      'nav.label': '工坊页面',
+      'overview.heading': '总览',
+      'overview.nowHeading': '现在在做',
+      'overview.noActive': '还没选作品。去「灵感」挑一个，或者直接写一件。',
+      'overview.nextHeading': '下一步',
+      'overview.next': '去',
+      'overview.stats': '工坊数据',
+      'overview.stars': '星星',
+      'overview.projects': '作品',
+      'overview.done': '已完成',
+      'overview.printing': '打印中',
+      'overview.recent': '最近完成',
+      'overview.recentEmpty': '还没有完成的作品。',
+      'overview.goDesign': '去量尺寸',
+      'overview.goQueue': '去排队',
+      'overview.device': '设备',
+      'overview.noPrinter': '打印机未连接',
+      'overview.connect': '去连接',
+      'overview.size': '尺寸',
+      'overview.noSize': '还没量尺寸',
+      'ideas.filter': '难度',
+      'ideas.all': '全部',
+      'design.console': '设计台',
+      'design.viewport': '视口',
+      'design.scale': '比例 1:1',
+      'design.target': '目标',
+      'design.current': '当前',
+      'projects.count': '件',
+      'projects.board': '清单',
+      'printer.console': '设备控制台',
+      'printer.online': '在线',
+      'printer.offline': '离线',
+      'printer.ring': '进度',
+      'printer.layer': '层',
+      'printer.noJob': '当前没有打印任务',
+      'printer.signal': '信号',
+      'printer.updated': '更新于',
+      'printer.source': '局域网 MQTT · 只读'
     }
 
     var EN = {
@@ -305,7 +348,50 @@ window.__ModuleLoader__.load({
       'doneEmpty': 'Nothing finished yet. When a print is done, mark it Done in the list and it lands here.',
       'doneAgain': 'Pick another',
       'starsBig': '',
-      'flowAllDone': 'All five steps done. Nice work!'
+      'flowAllDone': 'All five steps done. Nice work!',
+      'page.overview': 'Overview',
+      'page.ideas': 'Ideas',
+      'page.design': 'Design',
+      'page.projects': 'Projects',
+      'page.printer': 'Printer',
+      'nav.label': 'Workshop pages',
+      'overview.heading': 'Overview',
+      'overview.nowHeading': 'In progress',
+      'overview.noActive': 'Nothing picked yet. Choose one in Ideas, or type one in.',
+      'overview.nextHeading': 'Next step',
+      'overview.next': 'Go to',
+      'overview.stats': 'Workshop data',
+      'overview.stars': 'Stars',
+      'overview.projects': 'Projects',
+      'overview.done': 'Finished',
+      'overview.printing': 'Printing',
+      'overview.recent': 'Recently finished',
+      'overview.recentEmpty': 'Nothing finished yet.',
+      'overview.goDesign': 'Size it',
+      'overview.goQueue': 'Queue it',
+      'overview.device': 'Device',
+      'overview.noPrinter': 'Printer not connected',
+      'overview.connect': 'Connect',
+      'overview.size': 'Size',
+      'overview.noSize': 'No size yet',
+      'ideas.filter': 'Level',
+      'ideas.all': 'All',
+      'design.console': 'Design desk',
+      'design.viewport': 'Viewport',
+      'design.scale': 'scale 1:1',
+      'design.target': 'target',
+      'design.current': 'now',
+      'projects.count': 'items',
+      'projects.board': 'Board',
+      'printer.console': 'Device console',
+      'printer.online': 'online',
+      'printer.offline': 'offline',
+      'printer.ring': 'progress',
+      'printer.layer': 'layer',
+      'printer.noJob': 'No job right now',
+      'printer.signal': 'signal',
+      'printer.updated': 'updated',
+      'printer.source': 'LAN MQTT · read-only'
     }
 
     var STAGES = ['idea', 'design', 'printing', 'done']
@@ -595,45 +681,122 @@ window.__ModuleLoader__.load({
       }, props.children)
     }
 
-    function Section(props) {
-      return h('section', { className: 'mh-section', id: props.id, 'data-step': props.step || undefined },
-        h('div', { className: 'mh-sectionHead' },
-          props.step ? h('span', { className: 'mh-stepNo', 'aria-hidden': true }, props.step) : null,
-          h('h2', { className: 'mh-h2' }, props.title),
-          props.hint ? h('span', { className: 'mh-hint' }, props.hint) : null),
-        props.children)
+    var PAGES = ['overview', 'ideas', 'design', 'projects', 'printer']
+    var PAGE_STORE = 'mh-page'
+
+    /** Remember the last page so reopening the panel lands where the child left off. */
+    function storedPage() {
+      try {
+        var value = typeof window !== 'undefined' && window.localStorage ? window.localStorage.getItem(PAGE_STORE) : null
+        return PAGES.indexOf(value) >= 0 ? value : 'overview'
+      } catch (error) {
+        return 'overview'
+      }
     }
 
-    /** A sub-block inside one numbered step: no number, smaller heading. */
-    function Block(props) {
-      return h('section', { className: 'mh-block' },
-        h('div', { className: 'mh-blockHead' },
-          h('h3', { className: 'mh-h3' }, props.title),
-          props.hint ? h('span', { className: 'mh-hint' }, props.hint) : null),
-        props.children)
-    }
-
-    /** The five-step rail: where the child is in the pipeline. */
-    function StepRail(props) {
-      return h('nav', { className: 'mh-rail', 'aria-label': T('flowHeading'), 'data-testid': 'mh-rail' },
-        props.steps.map(function (item, index) {
-          var state = item.done ? 'done' : item.id === props.current ? 'current' : 'todo'
-          return h('button', {
-            key: item.id,
-            type: 'button',
-            className: 'mh-railStep',
-            'data-state': state,
-            'aria-current': state === 'current' ? 'step' : undefined,
-            onClick: function () { props.onJump(item.id) }
-          },
-          h('span', { className: 'mh-railNo' }, String(index + 1)),
-          h('span', { className: 'mh-railLabel' }, item.label))
-        }))
+    function rememberPage(page) {
+      try {
+        if (typeof window !== 'undefined' && window.localStorage) window.localStorage.setItem(PAGE_STORE, page)
+      } catch (error) {
+        // A blocked storage keeps the page for this render only.
+      }
     }
 
     function sizeLabel(size) {
       if (!size || typeof size.w !== 'number') return ''
       return T('shape.' + size.shape) + ' ' + size.w + '×' + size.d + '×' + size.h + ' mm'
+    }
+
+    var NAV_ICON_PATHS = {
+      overview: ['M20.5 15.5a9 9 0 1 0-17 0', 'M12 12.5l4.2-4.2', 'M12 12.5a1.1 1.1 0 1 0 0-.01'],
+      ideas: ['M9.5 18h5', 'M10.5 21h3', 'M12 3a6 6 0 0 0-3.4 10.9V16h6.8v-2.1A6 6 0 0 0 12 3z'],
+      design: ['M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z', 'M3.3 7 12 12l8.7-5', 'M12 22V12'],
+      projects: ['M4 6.5h16', 'M4 12h16', 'M4 17.5h9'],
+      printer: ['M7.5 8V4.5h9V8', 'M5 8h14a2 2 0 0 1 2 2v5.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z', 'M7.5 17.5V21h9v-3.5']
+    }
+
+    function NavIcon(props) {
+      var paths = NAV_ICON_PATHS[props.name] || []
+      return h('svg', {
+        className: 'mh-navIcon',
+        width: 15,
+        height: 15,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.6,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true
+      }, paths.map(function (d, index) { return h('path', { key: index, d: d }) }))
+    }
+
+    /** Page tabs: one task per page, the current one lit. */
+    function Nav(props) {
+      return h('nav', { className: 'mh-nav', role: 'tablist', 'aria-label': T('nav.label'), 'data-testid': 'mh-nav' },
+        PAGES.map(function (page) {
+          var active = props.page === page
+          return h('button', {
+            key: page,
+            type: 'button',
+            role: 'tab',
+            className: 'mh-tab',
+            'aria-selected': active,
+            'data-state': active ? 'active' : props.done[page] ? 'done' : 'idle',
+            onClick: function () { props.onNavigate(page) }
+          },
+          h('span', { className: 'mh-tabNo' }, String(PAGES.indexOf(page) + 1)),
+          h(NavIcon, { name: page }),
+          h('span', { className: 'mh-tabLabel' }, T('page.' + page)),
+          props.done[page] ? h('span', { className: 'mh-tabTick', 'aria-hidden': true }, '✓') : null)
+        }))
+    }
+
+    function Kicker(props) {
+      return h('span', { className: 'mh-kicker' }, props.children)
+    }
+
+    /** A number with its unit, always on the monospace step. */
+    function Metric(props) {
+      return h('div', { className: 'mh-metric' },
+        h('span', { className: 'mh-metricLabel' }, props.label),
+        h('span', { className: 'mh-metricValue' },
+          h('span', { className: 'mh-num' }, props.value),
+          props.unit ? h('span', { className: 'mh-metricUnit' }, props.unit) : null))
+    }
+
+    /** Radial progress, painted as a conic gradient so it needs no animation frame. */
+    function Ring(props) {
+      var value = Math.max(0, Math.min(100, Math.round(props.value || 0)))
+      var degrees = value * 3.6
+      return h('div', {
+        className: 'mh-ring',
+        style: { background: 'conic-gradient(var(--mh-accent) ' + degrees + 'deg, rgba(122,132,148,0.22) ' + degrees + 'deg)' },
+        role: 'img',
+        'aria-label': (props.label || '') + ' ' + value + '%'
+      }, h('div', { className: 'mh-ringInner' },
+        h('span', { className: 'mh-ringValue' },
+          h('span', { className: 'mh-num' }, String(value)),
+          h('span', { className: 'mh-ringPct' }, '%')),
+        props.caption ? h('span', { className: 'mh-ringCaption' }, props.caption) : null))
+    }
+
+    /** One temperature with a target tick on the scale. */
+    function TempBar(props) {
+      var value = typeof props.value === 'number' ? props.value : 0
+      var target = typeof props.target === 'number' ? props.target : null
+      var max = Math.max(300, value, target === null ? 0 : target)
+      return h('div', { className: 'mh-temp' },
+        h('div', { className: 'mh-tempHead' },
+          h(Kicker, null, props.label),
+          h('span', { className: 'mh-tempValue' },
+            h('span', { className: 'mh-num' }, value < 100 ? value.toFixed(1) : String(Math.round(value))),
+            h('span', { className: 'mh-tempUnit' }, '℃'))),
+        h('div', { className: 'mh-tempTrack' },
+          h('div', { className: 'mh-tempFill', style: { width: Math.min(100, (value / max) * 100) + '%' } }),
+          target !== null
+            ? h('div', { className: 'mh-tempTarget', style: { left: Math.min(100, (target / max) * 100) + '%' } })
+            : null))
     }
 
     function StageButtons(props) {
@@ -781,33 +944,6 @@ window.__ModuleLoader__.load({
             }),
             h('span', null, T('check.' + key)))
         })))
-    }
-
-    function SafetyCard() {
-      return h('div', { className: 'mh-card mh-safetyCard' },
-        h('ul', { className: 'mh-safety' },
-          ['safety1', 'safety2', 'safety3', 'safety4'].map(function (key) {
-            return h('li', { key: key }, T(key))
-          })))
-    }
-
-    /** Step 5: what got finished, and the star total. */
-    function DoneCard(props) {
-      var done = (props.projects || []).filter(function (project) { return project.status === 'done' })
-      return h('div', { className: 'mh-card' },
-        h('div', { className: 'mh-starRow' },
-          h('span', { className: 'mh-starBig' }, T('star') + ' ' + props.stars + ' ' + T('starsBig')),
-          h('span', { className: 'mh-spacer' }),
-          h(Button, { onClick: function () { props.onJump('1') } }, T('doneAgain'))),
-        h('h3', { className: 'mh-h3' }, T('doneHeading')),
-        done.length === 0
-          ? h('p', { className: 'mh-hint' }, T('doneEmpty'))
-          : h('ul', { className: 'mh-doneList' }, done.slice().reverse().map(function (project) {
-            return h('li', { key: project.id, className: 'mh-doneRow' },
-              h('span', { className: 'mh-emoji', 'aria-hidden': true }, project.emoji || '🧩'),
-              h('span', { className: 'mh-doneTitle' }, project.title),
-              h('span', { className: 'mh-hint' }, project.doneAt ? String(project.doneAt).slice(0, 10) : ''))
-          })))
     }
 
     // ── 3D view ────────────────────────────────────────────────────────────
@@ -962,7 +1098,7 @@ window.__ModuleLoader__.load({
 
     function cameraAt(state) {
       var pitch = Math.max(0.06, Math.min(1.45, state.pitch))
-      var targetZ = 92
+      var targetZ = typeof state.targetZ === 'number' ? state.targetZ : 92
       var cp = Math.cos(pitch)
       var sp = Math.sin(pitch)
       var eye = [
@@ -1046,26 +1182,26 @@ window.__ModuleLoader__.load({
       painted.sort(function (a, b) { return b.depth - a.depth })
       for (var p = 0; p < painted.length; p += 1) ops.push(painted[p])
 
-      // Progress sketch: a translucent column at the printed height.
+      // Progress: one glowing plane at the printed height, not a second solid.
       if (options.progress !== null && options.progress !== undefined && options.progress > 0) {
         var height = Math.max(1, (design.h * Math.min(100, options.progress)) / 100)
-        var ghost = boxMesh(design.w / 2, design.d / 2, height)
-        var ghostOps = []
-        for (var g = 0; g < ghost.length; g += 1) {
-          var ghostPoints = []
-          var ghostDepth = 0
-          var ghostVisible = true
-          for (var v = 0; v < ghost[g].length; v += 1) {
-            var gp = projectPoint(ghost[g][v], camera, view)
-            if (gp === null) { ghostVisible = false; break }
-            ghostPoints.push([gp.x, gp.y])
-            ghostDepth += gp.depth
-          }
-          if (!ghostVisible) continue
-          ghostOps.push({ kind: 'poly', points: ghostPoints, depth: ghostDepth / ghost[g].length, fill: 'rgba(47,158,143,0.34)', stroke: 'rgba(24,110,99,0.55)', width: 1 })
+        var grow = 1.1
+        var plane = [
+          [-design.w / 2 * grow, -design.d / 2 * grow, height],
+          [design.w / 2 * grow, -design.d / 2 * grow, height],
+          [design.w / 2 * grow, design.d / 2 * grow, height],
+          [-design.w / 2 * grow, design.d / 2 * grow, height]
+        ]
+        var planePoints = []
+        var planeVisible = true
+        for (var v = 0; v < plane.length; v += 1) {
+          var pp = projectPoint(plane[v], camera, view)
+          if (pp === null) { planeVisible = false; break }
+          planePoints.push([pp.x, pp.y])
         }
-        ghostOps.sort(function (a, b) { return b.depth - a.depth })
-        for (var q = 0; q < ghostOps.length; q += 1) ops.push(ghostOps[q])
+        if (planeVisible) {
+          ops.push({ kind: 'poly', points: planePoints, fill: 'rgba(61,219,196,0.16)', stroke: 'rgba(61,219,196,0.8)', width: 1.5 })
+        }
 
         // Nozzle marker above the current layer.
         var nozzle = projectPoint([0, 0, height + 14], camera, view)
@@ -1135,13 +1271,17 @@ window.__ModuleLoader__.load({
 
     function Model3DCard(props) {
       var [design, setDesign] = useState({ shape: 'box', w: 80, d: 60, h: 40 })
-      var [camera, setCamera] = useState({ yaw: -0.85, pitch: 0.44, distance: 640 })
+      var [camera, setCamera] = useState({ yaw: -0.85, pitch: 0.44, zoom: 1 })
       var [dragging, setDragging] = useState(false)
       var [tick, setTick] = useState(0)
       var canvasRef = useRef(null)
       var dragRef = useRef(null)
       var progress = typeof props.progress === 'number' ? props.progress : null
       var active = props.active || null
+      // Frame the design itself: the build volume then reads as the chamber around it.
+      var fitSpan = Math.max(20, design.w, design.d, design.h)
+      var distance = Math.max(300, Math.min(1100, fitSpan * 3.4)) * camera.zoom
+      var targetZ = design.h * 0.5
 
       useEffect(function () {
         var canvas = canvasRef.current
@@ -1160,12 +1300,12 @@ window.__ModuleLoader__.load({
         context.clearRect(0, 0, width, height)
         var ops = buildScene({
           view: { width: width, height: height },
-          camera: camera,
+          camera: { yaw: camera.yaw, pitch: camera.pitch, distance: distance, targetZ: targetZ },
           design: design,
           progress: progress
         })
         drawOps(context, ops)
-      }, [camera.yaw, camera.pitch, camera.distance, design.shape, design.w, design.d, design.h, progress, tick])
+      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, tick])
 
       useEffect(function () {
         if (typeof ResizeObserver !== 'function') return
@@ -1183,7 +1323,7 @@ window.__ModuleLoader__.load({
           event.preventDefault()
           var delta = event.deltaY > 0 ? 1.08 : 0.92
           setCamera(function (current) {
-            return Object.assign({}, current, { distance: Math.max(280, Math.min(1500, current.distance * delta)) })
+            return Object.assign({}, current, { zoom: Math.max(0.45, Math.min(2.6, current.zoom * delta)) })
           })
         }
         canvas.addEventListener('wheel', onWheel, { passive: false })
@@ -1228,12 +1368,22 @@ window.__ModuleLoader__.load({
       var fits = design.w <= BED_SIZE && design.d <= BED_SIZE && design.h <= BED_SIZE
       var over = Math.max(design.w, design.d, design.h) - BED_SIZE
 
-      var preset = function (yaw, pitch, distance) {
-        setCamera({ yaw: yaw, pitch: pitch, distance: distance })
+      var preset = function (yaw, pitch, zoom) {
+        setCamera({ yaw: yaw, pitch: pitch, zoom: zoom })
       }
 
       return h('div', { className: 'mh-card mh-3d' },
-        h('div', { className: 'mh-canvasWrap', 'data-testid': 'magic-canvas-wrap' },
+        h('div', { className: 'mh-canvasWrap mh-viewport', 'data-testid': 'magic-canvas-wrap' },
+          h('span', { className: 'mh-corner mh-cornerTL', 'aria-hidden': true }),
+          h('span', { className: 'mh-corner mh-cornerTR', 'aria-hidden': true }),
+          h('span', { className: 'mh-corner mh-cornerBL', 'aria-hidden': true }),
+          h('span', { className: 'mh-corner mh-cornerBR', 'aria-hidden': true }),
+          h('div', { className: 'mh-hudTop' },
+            h(Kicker, null, T('design.viewport')),
+            h('span', { className: 'mh-hudTag' }, T('design.scale'))),
+          h('div', { className: 'mh-hudBottom' },
+            h('span', { className: 'mh-hudTag' }, '256 × 256 × 256 mm')),
+          h('span', { className: 'mh-scanline', 'aria-hidden': true }),
           h('canvas', {
             ref: canvasRef,
             className: 'mh-canvas',
@@ -1259,9 +1409,9 @@ window.__ModuleLoader__.load({
             }, T('shape.' + shape))
           })),
           h('span', { className: 'mh-seg' },
-            h('button', { type: 'button', onClick: function () { preset(-0.85, 0.44, 640) } }, T('view3dIso')),
-            h('button', { type: 'button', onClick: function () { preset(-1.5707963, 0.18, 620) } }, T('view3dFront')),
-            h('button', { type: 'button', onClick: function () { preset(-1.5707963, 1.4499, 640) } }, T('view3dTop')))),
+            h('button', { type: 'button', onClick: function () { preset(-0.85, 0.44, 1) } }, T('view3dIso')),
+            h('button', { type: 'button', onClick: function () { preset(-1.5707963, 0.18, 1) } }, T('view3dFront')),
+            h('button', { type: 'button', onClick: function () { preset(-1.5707963, 1.4499, 1) } }, T('view3dTop')))),
         h('div', { className: 'mh-3dRow' },
           ['w', 'd', 'h'].map(function (key, index) {
             var label = index === 0 ? T('view3dLength') : index === 1 ? T('view3dWidth') : T('view3dHeight')
@@ -1296,6 +1446,7 @@ window.__ModuleLoader__.load({
 
 
     // ── printer card ───────────────────────────────────────────────────────
+    /** The device page: a read-only console over the printer's LAN telemetry. */
     function PrinterCard(props) {
       var printer = props.printer
       var view = printer.view
@@ -1320,82 +1471,97 @@ window.__ModuleLoader__.load({
         })
       }
 
-      var statusRow = h('div', { className: 'mh-printerRows' },
-        h('div', { className: 'mh-3dRow' },
-          h('span', { className: 'mh-pill', 'data-state': linkState }, T('link.' + linkState)),
-          config ? h('span', null, config.host + ' · ' + config.serial) : null,
+      var field = function (key, label, placeholder, kind) {
+        return h('label', { className: 'mh-field' },
+          h(Kicker, null, label),
+          h('input', {
+            className: 'mh-input mh-inputConsole',
+            type: kind || 'text',
+            inputMode: key === 'host' ? 'decimal' : undefined,
+            placeholder: placeholder,
+            value: form[key],
+            onChange: function (event) {
+              var value = event.target.value
+              setForm(function (current) {
+                var next = Object.assign({}, current)
+                next[key] = value
+                return next
+              })
+            }
+          }))
+      }
+
+      if (showForm) {
+        return h('section', { className: 'mh-console mh-device' },
+          h('div', { className: 'mh-consoleHead' },
+            h(Kicker, null, T('printer.console')),
+            h('span', { className: 'mh-dot', 'data-on': 'false' }),
+            h('span', { className: 'mh-consoleState' }, T('link.' + linkState))),
+          printer.problem ? h('p', { className: 'mh-consoleHint mh-consoleWarn', role: 'alert' }, printer.problem) : null,
+          localProblem ? h('p', { className: 'mh-consoleHint mh-consoleWarn', role: 'alert' }, localProblem) : null,
+          h('div', { className: 'mh-form mh-formConsole' },
+            field('host', T('printerHost'), T('printerHostPh')),
+            field('serial', T('printerSerial'), T('printerSerialPh')),
+            field('code', T('printerCode'), T('printerCodePh'), 'password')),
+          h('div', { className: 'mh-cardActions' },
+            h(Button, { variant: 'primary', disabled: printer.busy, onClick: submit }, T('printerSave')),
+            config !== null ? h(Button, { onClick: function () { setEditing(false) } }, T('printerCancel')) : null),
+          h('p', { className: 'mh-consoleHint' }, T('printerSetup')),
+          h('p', { className: 'mh-consoleFootNote' }, T('printer.source')))
+      }
+
+      var tempRow = print === null
+        ? null
+        : h('div', { className: 'mh-temps' },
+          h(TempBar, { label: T('printerNozzle'), value: print.nozzle, target: print.nozzleTarget }),
+          h(TempBar, { label: T('printerBed'), value: print.bed, target: print.bedTarget }),
+          h(TempBar, { label: T('printerChamber'), value: print.chamber, target: null }))
+
+      return h('section', { className: 'mh-console mh-device' },
+        h('div', { className: 'mh-consoleHead' },
+          h(Kicker, null, T('printer.console')),
+          h('span', { className: 'mh-dot', 'data-on': linkState === 'connected' ? 'true' : 'false' }),
+          h('span', { className: 'mh-consoleState' }, T('link.' + linkState)),
+          h('span', { className: 'mh-spacer' }),
+          h('span', { className: 'mh-consoleHost mh-num' }, config.host + ' · ' + config.serial)),
+        printer.problem ? h('p', { className: 'mh-consoleHint mh-consoleWarn', role: 'alert' }, printer.problem) : null,
+        linkState !== 'connected' && linkDetail !== ''
+          ? h('p', { className: 'mh-consoleHint' }, linkDetail)
+          : null,
+        print === null
+          ? h('div', { className: 'mh-deviceBody' },
+            h('p', { className: 'mh-consoleHint' }, T('printerWaiting')))
+          : h('div', { className: 'mh-deviceBody' },
+            h(Ring, {
+              value: typeof print.progress === 'number' ? print.progress : 0,
+              label: T('printer.ring'),
+              caption: T('state.' + (print.state || 'unknown'))
+            }),
+            h('div', { className: 'mh-deviceInfo' },
+              h(Kicker, null, T('printerJob')),
+              h('div', { className: 'mh-deviceJob' }, print.job || T('printer.noJob')),
+              h('div', { className: 'mh-hudRow' },
+                h(Metric, {
+                  label: T('printerLayer'),
+                  value: typeof print.layer === 'number' ? print.layer + '/' + (typeof print.layers === 'number' ? print.layers : '–') : '—'
+                }),
+                h(Metric, {
+                  label: T('printerRemaining'),
+                  value: typeof print.remainingMinutes === 'number' ? String(print.remainingMinutes) : '—',
+                  unit: T('printerMinute')
+                }),
+                h(Metric, {
+                  label: T('printerReports'),
+                  value: String(view.reports || 0)
+                })),
+              print.error > 0 ? h('p', { className: 'mh-consoleHint mh-consoleWarn' }, 'E' + print.error) : null),
+            tempRow),
+        h('div', { className: 'mh-consoleFoot' },
+          h('span', { className: 'mh-consoleFootNote' }, T('printer.source')),
           h('span', { className: 'mh-spacer' }),
           h(Button, { onClick: function () { void printer.post({ action: 'reconnect' }) } }, T('printerReconnect')),
           h(Button, { onClick: function () { void printer.post({ action: 'disconnect' }) } }, T('printerDisconnect')),
-          h(Button, { onClick: function () { setEditing(true) } }, T('printerEdit'))),
-        linkState !== 'connected' && linkDetail !== '' ? h('p', { className: 'mh-hint' }, linkDetail) : null,
-        print === null
-          ? h('p', { className: 'mh-hint' }, T('printerWaiting'))
-          : h('div', { className: 'mh-printerLive' },
-            h('div', { className: 'mh-3dRow' },
-              h('b', null, T('state.' + (print.state || 'unknown'))),
-              print.job ? h('span', { className: 'mh-hint' }, T('printerJob') + ': ' + print.job) : null,
-              print.wifi ? h('span', { className: 'mh-hint' }, print.wifi) : null),
-            typeof print.progress === 'number'
-              ? h('div', { className: 'mh-3dRow' },
-                h('div', { className: 'mh-meter', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': print.progress },
-                  h('div', { className: 'mh-meterFill', style: { width: print.progress + '%' } })),
-                h('span', { className: 'mh-hint' }, print.progress + '%'),
-                typeof print.remainingMinutes === 'number'
-                  ? h('span', { className: 'mh-hint' }, T('printerRemaining') + ' ' + print.remainingMinutes + ' ' + T('printerMinute'))
-                  : null)
-              : null,
-            h('div', { className: 'mh-hud' },
-              print.nozzle !== null ? h('span', null, T('printerNozzle') + ' ', h('b', null, print.nozzle + '℃')) : null,
-              print.bed !== null ? h('span', null, T('printerBed') + ' ', h('b', null, print.bed + '℃')) : null,
-              print.chamber !== null ? h('span', null, T('printerChamber') + ' ', h('b', null, print.chamber + '℃')) : null,
-              typeof print.layer === 'number' && typeof print.layers === 'number'
-                ? h('span', null, T('printerLayer') + ' ', h('b', null, print.layer + '/' + print.layers))
-                : null,
-              print.error > 0 ? h('span', { className: 'mh-warn' }, 'E' + print.error) : null),
-            h('p', { className: 'mh-hint' }, T('printerReports') + ' ' + (view.reports || 0) + ' ' + T('printerReportsUnit'))))
-
-      return h('div', { className: 'mh-card' },
-        h('div', { className: 'mh-printerRows' },
-          printer.problem
-            ? h('p', { className: 'mh-banner', role: 'alert' }, printer.problem)
-            : null,
-          localProblem ? h('p', { className: 'mh-banner', role: 'alert' }, localProblem) : null,
-          showForm
-            ? h('div', { className: 'mh-form' },
-              h('label', { className: 'mh-field' },
-                h('span', null, T('printerHost')),
-                h('input', {
-                  className: 'mh-input',
-                  type: 'text',
-                  inputMode: 'decimal',
-                  placeholder: T('printerHostPh'),
-                  value: form.host,
-                  onChange: function (event) { setForm(function (current) { return Object.assign({}, current, { host: event.target.value }) }) }
-                })),
-              h('label', { className: 'mh-field' },
-                h('span', null, T('printerSerial')),
-                h('input', {
-                  className: 'mh-input',
-                  type: 'text',
-                  placeholder: T('printerSerialPh'),
-                  value: form.serial,
-                  onChange: function (event) { setForm(function (current) { return Object.assign({}, current, { serial: event.target.value }) }) }
-                })),
-              h('label', { className: 'mh-field' },
-                h('span', null, T('printerCode')),
-                h('input', {
-                  className: 'mh-input',
-                  type: 'password',
-                  placeholder: T('printerCodePh'),
-                  value: form.code,
-                  onChange: function (event) { setForm(function (current) { return Object.assign({}, current, { code: event.target.value }) }) }
-                })),
-              h('div', { className: 'mh-cardActions' },
-                h(Button, { variant: 'primary', disabled: printer.busy, onClick: submit }, T('printerSave')),
-                config !== null ? h(Button, { onClick: function () { setEditing(false) } }, T('printerCancel')) : null),
-              h('p', { className: 'mh-hint' }, T('printerSetup')))
-            : statusRow))
+          h(Button, { onClick: function () { setEditing(true) } }, T('printerEdit'))))
     }
 
     // ── the panel ─────────────────────────────────────────────────────────
@@ -1403,6 +1569,8 @@ window.__ModuleLoader__.load({
       var workshop = useWorkshop()
       var printer = usePrinter()
       var [spin, setSpin] = useState(null)
+      var [page, setPage] = useState(storedPage())
+      var [level, setLevel] = useState(0)
       var state = workshop.state
       var projects = state && Array.isArray(state.projects) ? state.projects : []
       var activeId = state && state.activeId ? state.activeId : null
@@ -1416,6 +1584,12 @@ window.__ModuleLoader__.load({
       var cards = workshop.ideas && Array.isArray(workshop.ideas.cards) ? workshop.ideas.cards : []
       var printerLink = printer.view && printer.view.link ? printer.view.link.state : 'unconfigured'
       var livePrint = printer.view ? printer.view.print : null
+      var doneProjects = projects.filter(function (project) { return project.status === 'done' })
+
+      var navigate = function (next) {
+        rememberPage(next)
+        setPage(next)
+      }
 
       var doSpin = function () {
         var spins = (workshop.ideas && workshop.ideas.spins) || null
@@ -1427,14 +1601,6 @@ window.__ModuleLoader__.load({
       useEffect(function () {
         if (spin === null && workshop.status === 'ready') doSpin()
       }, [workshop.status])
-
-      var jump = function (step) {
-        if (typeof document === 'undefined') return
-        var target = document.getElementById('mh-step-' + step)
-        if (target && typeof target.scrollIntoView === 'function') {
-          target.scrollIntoView({ behavior: 'smooth', block: 'start' })
-        }
-      }
 
       var tellAi = function (prompt) {
         var outcome = openChat(prompt)
@@ -1462,8 +1628,6 @@ window.__ModuleLoader__.load({
         workshop.flash(T('ideaSaved'))
       }
 
-      // Step 2 hands a size to step 3: it updates the project in progress, or
-      // starts one when the child went straight to the 3D view.
       var applySize = function (design) {
         var size = { shape: design.shape, w: design.w, d: design.d, h: design.h }
         var now = new Date().toISOString()
@@ -1541,31 +1705,188 @@ window.__ModuleLoader__.load({
         })
       }
 
-      var steps = [
-        { id: '1', label: T('flow1'), done: projects.length > 0 },
-        { id: '2', label: T('flow2'), done: Boolean(active && active.size) },
-        { id: '3', label: T('flow3'), done: Boolean(active) && checkedCount === CHECK_KEYS.length },
-        { id: '4', label: T('flow4'), done: printerLink === 'connected' },
-        { id: '5', label: T('flow5'), done: stars > 0 }
-      ]
-      var currentStep = '5'
-      for (var stepIndex = 0; stepIndex < steps.length; stepIndex += 1) {
-        if (!steps[stepIndex].done) { currentStep = steps[stepIndex].id; break }
+      var done = {
+        overview: false,
+        ideas: projects.length > 0,
+        design: Boolean(active && active.size),
+        projects: Boolean(active) && checkedCount === CHECK_KEYS.length,
+        printer: printerLink === 'connected'
       }
+      var order = ['ideas', 'design', 'projects', 'printer']
+      var nextPage = 'printer'
+      for (var stepIndex = 0; stepIndex < order.length; stepIndex += 1) {
+        if (!done[order[stepIndex]]) { nextPage = order[stepIndex]; break }
+      }
+      var nextHint = { ideas: 'flow1', design: 'flow2', projects: 'flow3', printer: 'flow4' }[nextPage]
+
+      var stat = function (label, value, accent) {
+        return h('div', { className: 'mh-stat', 'data-accent': accent === true ? 'true' : undefined },
+          h(Kicker, null, label),
+          h('span', { className: 'mh-statValue' }, h('span', { className: 'mh-num' }, String(value))))
+      }
+
+      var overviewPage = function () {
+        return h('div', { className: 'mh-stack' },
+          h('div', { className: 'mh-stats' },
+            stat(T('overview.stars'), stars, true),
+            stat(T('overview.projects'), projects.length),
+            stat(T('overview.done'), doneProjects.length),
+            stat(T('printer.layer'), livePrint && typeof livePrint.layer === 'number' ? livePrint.layer + '/' + (livePrint.layers || '–') : '—')),
+          h('div', { className: 'mh-grid2' },
+            h('section', { className: 'mh-hero' },
+              h('div', { className: 'mh-heroHead' },
+                h(Kicker, null, T('overview.nowHeading')),
+                active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null),
+              h('h2', { className: 'mh-heroTitle' }, active ? active.title : T('overview.noActive')),
+              active
+                ? h('p', { className: 'mh-heroMeta' },
+                  h(Kicker, null, T('overview.size')),
+                  h('span', null, sizeLabel(active.size) || T('overview.noSize')))
+                : null,
+              active && active.note ? h('p', { className: 'mh-heroNote' }, active.note) : null,
+              h('div', { className: 'mh-cardActions' },
+                h(Button, { variant: 'primary', onClick: function () { navigate('design') } }, T('overview.goDesign')),
+                h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue')))),
+            h('section', { className: 'mh-console mh-deviceMini' },
+              h('div', { className: 'mh-consoleHead' },
+                h(Kicker, null, T('overview.device')),
+                h('span', { className: 'mh-dot', 'data-on': printerLink === 'connected' ? 'true' : 'false' }),
+                h('span', { className: 'mh-consoleState' }, T('link.' + printerLink))),
+              livePrint && typeof livePrint.progress === 'number'
+                ? h('div', { className: 'mh-deviceBody' },
+                  h(Ring, {
+                    value: livePrint.progress,
+                    label: T('printer.ring'),
+                    caption: T('state.' + (livePrint.state || 'unknown'))
+                  }),
+                  h('div', { className: 'mh-deviceInfo' },
+                    h('div', { className: 'mh-deviceJob' }, livePrint.job || T('printer.noJob')),
+                    h('div', { className: 'mh-hudRow' },
+                      h(Metric, { label: T('printerNozzle'), value: livePrint.nozzle === null ? '—' : String(Math.round(livePrint.nozzle)), unit: '℃' }),
+                      h(Metric, { label: T('printerBed'), value: livePrint.bed === null ? '—' : String(Math.round(livePrint.bed)), unit: '℃' }))))
+                : h('div', { className: 'mh-deviceBody' },
+                  h('p', { className: 'mh-consoleHint' }, printerLink === 'connected' ? T('printerWaiting') : T('overview.noPrinter')),
+                  h(Button, { onClick: function () { navigate('printer') } }, T('overview.connect')))),
+            h('section', { className: 'mh-card' },
+              h('div', { className: 'mh-blockHead' },
+                h(Kicker, null, T('overview.nextHeading')),
+                h('span', { className: 'mh-hint' }, T('page.' + nextPage))),
+              h('p', { className: 'mh-nextText' }, T(nextHint + '.hint')),
+              h('div', { className: 'mh-cardActions' },
+                h(Button, { variant: 'primary', onClick: function () { navigate(nextPage) } }, T('overview.next') + ' ' + T('page.' + nextPage)))),
+            h('section', { className: 'mh-card' },
+              h('div', { className: 'mh-blockHead' }, h(Kicker, null, T('overview.recent'))),
+              doneProjects.length === 0
+                ? h('p', { className: 'mh-hint' }, T('overview.recentEmpty'))
+                : h('ul', { className: 'mh-doneList' }, doneProjects.slice(-3).reverse().map(function (project) {
+                  return h('li', { key: project.id, className: 'mh-doneRow' },
+                    h('span', { className: 'mh-emoji', 'aria-hidden': true }, project.emoji || '🧩'),
+                    h('span', { className: 'mh-doneTitle' }, project.title),
+                    h('span', { className: 'mh-hint mh-num' }, project.doneAt ? String(project.doneAt).slice(0, 10) : ''))
+                })))))
+      }
+
+      var ideasPage = function () {
+        var filtered = level === 0 ? cards : cards.filter(function (card) { return card.level === level })
+        return h('div', { className: 'mh-stack' },
+          h(SpinCard, {
+            spin: spin,
+            onSpin: doSpin,
+            onAsk: function () { if (spin) tellAi(spinPrompt(spin)) }
+          }),
+          h('div', { className: 'mh-blockHead' },
+            h('h2', { className: 'mh-h2' }, T('ideasHeading')),
+            h('span', { className: 'mh-hint' }, T('ideasHint'))),
+          h('div', { className: 'mh-chips' }, h(Kicker, null, T('ideas.filter')), [0, 1, 2, 3].map(function (value) {
+            return h('button', {
+              key: value,
+              type: 'button',
+              className: 'mh-filter',
+              'aria-pressed': level === value,
+              onClick: function () { setLevel(value) }
+            }, value === 0 ? T('ideas.all') : '●'.repeat(value))
+          })),
+          filtered.length === 0
+            ? h('p', { className: 'mh-hint' }, T('emptyIdea'))
+            : h('div', { className: 'mh-grid' }, filtered.map(function (card) {
+              return h(IdeaCard, {
+                key: card.id,
+                card: card,
+                onAdd: function (item) {
+                  var text = cardText(item)
+                  addProject({ title: text.title, emoji: item.emoji, note: text.tag })
+                  navigate('design')
+                },
+                onAsk: function (item) { tellAi(cardPrompt(item)) }
+              })
+            })))
+      }
+
+      var designPage = function () {
+        return h('div', { className: 'mh-stack' },
+          h('div', { className: 'mh-context' },
+            h(Kicker, null, T('overview.nowHeading')),
+            active ? h('b', null, active.title) : h('span', { className: 'mh-hint' }, T('overview.noActive')),
+            active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null),
+          h(Model3DCard, {
+            active: active,
+            activeId: activeId,
+            progress: livePrint && livePrint.state === 'running' && typeof livePrint.progress === 'number'
+              ? livePrint.progress
+              : null,
+            onAdd: applySize,
+            onAsk: function (design) { tellAi(designPrompt(design)) }
+          }),
+          h('div', { className: 'mh-cardActions' },
+            h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue'))))
+      }
+
+      var projectsPage = function () {
+        return h('div', { className: 'mh-stack' },
+          h('div', { className: 'mh-blockHead' },
+            h('h2', { className: 'mh-h2' }, T('boardHeading')),
+            h('span', { className: 'mh-hint' }, T('boardHint'))),
+          state === null
+            ? h('p', { className: 'mh-hint' }, T('loading'))
+            : h(BoardCard, {
+              state: state,
+              onAdd: addProject,
+              onActivate: setActive,
+              onStage: setStage,
+              onRemove: removeProject
+            }),
+          h('div', { className: 'mh-blockHead' },
+            h('h2', { className: 'mh-h2' }, T('checkHeading')),
+            h('span', { className: 'mh-hint' }, T('checkHint'))),
+          state === null ? null : h(ChecklistCard, { state: state, onToggle: toggleCheck, onReset: resetChecks }),
+          h('div', { className: 'mh-card mh-tips' },
+            h(Kicker, null, T('safetyHeading')),
+            h('ul', { className: 'mh-safety' }, ['safety1', 'safety2', 'safety3', 'safety4'].map(function (key) {
+              return h('li', { key: key }, T(key))
+            }))))
+      }
+
+      var printerPage = function () {
+        return h('div', { className: 'mh-stack' }, h(PrinterCard, { printer: printer }))
+      }
+
+      var content = page === 'ideas' ? ideasPage()
+        : page === 'design' ? designPage()
+          : page === 'projects' ? projectsPage()
+            : page === 'printer' ? printerPage()
+              : overviewPage()
 
       return h('div', { className: 'mh-root' },
         h('style', null, STYLE),
         h('header', { className: 'mh-head' },
           h('div', { className: 'mh-titleRow' },
+            h('span', { className: 'mh-brandMark' }, h(PanelIcon, { size: 22 })),
             h('h1', null, T('title')),
             h('span', { className: 'mh-starBadge' }, T('star') + ' ' + stars + ' ' + T('stars')),
             h('span', { className: 'mh-spacer' }),
             h(Button, { onClick: workshop.load }, T('refresh'))),
-          h('p', { className: 'mh-sub' }, T('sub')),
-          h('div', { className: 'mh-active' },
-            h('span', { className: 'mh-activeLabel' }, T('nowDoing')),
-            active ? h('b', null, active.title) : h('span', { className: 'mh-hint' }, T('nothingActive')),
-            active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null)),
+          h('p', { className: 'mh-sub' }, T('sub'))),
+        h(Nav, { page: page, done: done, onNavigate: navigate }),
         h('div', { className: 'mh-scroll' },
           h('div', { className: 'mh-inner' },
             workshop.problem ? h('p', { className: 'mh-banner', role: 'alert' },
@@ -1575,57 +1896,7 @@ window.__ModuleLoader__.load({
             workshop.status === 'loading' && state === null
               ? h('p', { className: 'mh-hint' }, T('loading'))
               : null,
-            h(StepRail, { steps: steps, current: currentStep, onJump: jump }),
-            h(Section, { step: '1', id: 'mh-step-1', title: T('flow1'), hint: T('flow1.hint') },
-              h(SpinCard, {
-                spin: spin,
-                onSpin: doSpin,
-                onAsk: function () { if (spin) tellAi(spinPrompt(spin)) }
-              }),
-              h(Block, { title: T('ideasHeading'), hint: T('ideasHint') },
-                cards.length === 0
-                  ? h('p', { className: 'mh-hint' }, T('emptyIdea'))
-                  : h('div', { className: 'mh-grid' }, cards.map(function (card) {
-                    return h(IdeaCard, {
-                      key: card.id,
-                      card: card,
-                      onAdd: function (item) {
-                        var text = cardText(item)
-                        addProject({ title: text.title, emoji: item.emoji, note: text.tag })
-                      },
-                      onAsk: function (item) { tellAi(cardPrompt(item)) }
-                    })
-                  })))),
-            h(Section, { step: '2', id: 'mh-step-2', title: T('flow2'), hint: T('flow2.hint') },
-              h(Model3DCard, {
-                active: active,
-                activeId: activeId,
-                progress: livePrint && livePrint.state === 'running' && typeof livePrint.progress === 'number'
-                  ? livePrint.progress
-                  : null,
-                onAdd: applySize,
-                onAsk: function (design) { tellAi(designPrompt(design)) }
-              })),
-            h(Section, { step: '3', id: 'mh-step-3', title: T('flow3'), hint: T('flow3.hint') },
-              h(Block, { title: T('boardHeading'), hint: T('boardHint') },
-                state === null
-                  ? h('p', { className: 'mh-hint' }, T('loading'))
-                  : h(BoardCard, {
-                    state: state,
-                    onAdd: addProject,
-                    onActivate: setActive,
-                    onStage: setStage,
-                    onRemove: removeProject
-                  })),
-              h(Block, { title: T('checkHeading'), hint: T('checkHint') },
-                state === null
-                  ? null
-                  : h(ChecklistCard, { state: state, onToggle: toggleCheck, onReset: resetChecks })),
-              h(Block, { title: T('safetyHeading') }, h(SafetyCard, null))),
-            h(Section, { step: '4', id: 'mh-step-4', title: T('flow4'), hint: T('flow4.hint') },
-              h(PrinterCard, { printer: printer })),
-            h(Section, { step: '5', id: 'mh-step-5', title: T('flow5'), hint: T('flow5.hint') },
-              h(DoneCard, { projects: projects, stars: stars, onJump: jump })),
+            content,
             h('p', { className: 'mh-foot' }, T('foot')))))
     }
 
@@ -1653,119 +1924,195 @@ window.__ModuleLoader__.load({
     }
 
     var STYLE = [
-      '.mh-root{--mh-base:var(--dsw-alias-bg-base,Canvas);--mh-surface:var(--dsw-alias-bg-layer-1,Canvas);--mh-surface2:var(--dsw-alias-bg-layer-2,Canvas);--mh-ink:var(--dsw-alias-label-primary,CanvasText);--mh-muted:var(--dsw-alias-label-secondary,GrayText);--mh-line:var(--dsw-alias-border-l1,light-dark(#e4e6ea,#3a3b40));--mh-line2:var(--dsw-alias-border-l2,light-dark(#d3d6db,#4a4b52));--mh-brand:var(--dsw-alias-brand-primary,Highlight);--mh-ok:var(--dsw-alias-state-success-primary,light-dark(#1a7f37,#4ac26b));--mh-warn:var(--dsw-alias-state-warn-primary,light-dark(#9a6700,#d4a72c));height:100%;min-height:0;display:flex;flex-direction:column;background:var(--mh-base);color:var(--mh-ink);font-family:inherit;font-size:14px;line-height:1.6;box-sizing:border-box;padding-top:min(var(--dsh-frame-top-clearance,0px),28px)}',
-      '.mh-head{flex:none;padding:28px clamp(24px,4vw,48px) 0}',
-      '.mh-titleRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}',
-      '.mh-titleRow h1{margin:0;font-size:20px;line-height:28px;font-weight:500}',
-      '.mh-sub{margin:4px 0 0;color:var(--mh-muted);font-size:13px}',
+      '.mh-root{--mh-base:var(--dsw-alias-bg-base,Canvas);--mh-surface:var(--dsw-alias-bg-layer-1,Canvas);--mh-surface2:var(--dsw-alias-bg-layer-2,Canvas);--mh-ink:var(--dsw-alias-label-primary,CanvasText);--mh-muted:var(--dsw-alias-label-secondary,GrayText);--mh-line:var(--dsw-alias-border-l1,light-dark(#e4e6ea,#3a3b40));--mh-line2:var(--dsw-alias-border-l2,light-dark(#d3d6db,#4a4b52));--mh-brand:var(--dsw-alias-brand-primary,Highlight);--mh-ok:var(--dsw-alias-state-success-primary,light-dark(#1a7f37,#4ac26b));--mh-warn:var(--dsw-alias-state-warn-primary,light-dark(#9a6700,#d4a72c));--mh-accent:#2f9e8f;--mh-gold:#d99a2b;--mh-console-bg:#0b1017;--mh-console-line:#1f2a38;--mh-console-line2:#26343f;--mh-console-ink:#dbe4ef;--mh-console-muted:#8395a8;--mh-console-accent:#3ddbc4;--mh-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;position:relative;height:100%;min-height:0;display:flex;flex-direction:column;background:var(--mh-base);color:var(--mh-ink);font-family:inherit;font-size:14px;line-height:1.6;box-sizing:border-box;padding-top:min(var(--dsh-frame-top-clearance,0px),28px)}',
+      '.mh-root::before{content:\'\';position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(rgba(122,132,148,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(122,132,148,.08) 1px,transparent 1px);background-size:34px 34px;-webkit-mask-image:radial-gradient(ellipse 90% 60% at 50% 0%,#000 25%,transparent 80%);mask-image:radial-gradient(ellipse 90% 60% at 50% 0%,#000 25%,transparent 80%)}',
+      '.mh-root>*{position:relative;z-index:1}',
+      '.mh-head{flex:none;padding:24px clamp(20px,4vw,44px) 0}',
+      '.mh-titleRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.mh-brandMark{display:inline-flex;color:var(--mh-brand)}',
+      '.mh-titleRow h1{margin:0;font-size:20px;line-height:28px;font-weight:500;letter-spacing:.01em}',
+      '.mh-sub{margin:4px 0 0;color:var(--mh-muted);font-size:12px;font-family:var(--mh-mono);letter-spacing:.02em}',
       '.mh-spacer{flex:1 1 auto}',
-      '.mh-starBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--mh-line);border-radius:999px;padding:2px 12px;font-size:13px}',
+      '.mh-starBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--mh-line);border-radius:999px;padding:2px 12px;font-size:12px;font-family:var(--mh-mono);font-variant-numeric:tabular-nums}',
+      '.mh-nav{flex:none;display:flex;gap:2px;padding:10px clamp(20px,4vw,44px) 0;border-bottom:1px solid var(--mh-line);overflow-x:auto;scrollbar-width:none}',
+      '.mh-nav::-webkit-scrollbar{display:none}',
+      '.mh-tab{appearance:none;background:transparent;border:0;border-bottom:2px solid transparent;color:var(--mh-muted);display:inline-flex;align-items:center;gap:6px;padding:8px 12px;margin-bottom:-1px;font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}',
+      '.mh-tab:hover{color:var(--mh-ink)}',
+      '.mh-tab[data-state=active]{color:var(--mh-ink);border-bottom-color:var(--mh-brand)}',
+      '.mh-tab[data-state=active] .mh-navIcon{color:var(--mh-brand)}',
+      '.mh-tabNo{font-family:var(--mh-mono);font-size:10px;opacity:.55}',
+      '.mh-tabLabel{font-weight:500}',
+      '.mh-tabTick{font-size:10px;color:var(--mh-ok)}',
+      '.mh-navIcon{flex:none;opacity:.9}',
       '.mh-scroll{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}',
-      '.mh-inner{max-width:960px;margin:0 auto;padding:20px clamp(24px,4vw,48px) 56px;display:flex;flex-direction:column;gap:26px}',
-      '@media(max-width:767px){.mh-head{padding-inline:20px}.mh-inner{padding-inline:20px}}',
-      '.mh-section{display:flex;flex-direction:column;gap:10px}',
-      '.mh-sectionHead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;justify-content:space-between}',
-      '.mh-h2{margin:0;font-size:15px;line-height:22px;font-weight:500}',
+      '.mh-inner{max-width:1040px;margin:0 auto;padding:20px clamp(20px,4vw,44px) 56px;display:flex;flex-direction:column;gap:16px}',
+      '.mh-stack{display:flex;flex-direction:column;gap:18px}',
+      '.mh-grid2{display:grid;gap:14px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}',
+      '@media(max-width:920px){.mh-grid2{grid-template-columns:minmax(0,1fr)}}',
+      '.mh-kicker{font-family:var(--mh-mono);font-size:10px;line-height:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--mh-muted)}',
+      '.mh-num{font-family:var(--mh-mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}',
       '.mh-hint{margin:0;color:var(--mh-muted);font-size:12px}',
-      '.mh-card{border:1px solid var(--mh-line);border-radius:12px;padding:14px 16px;background:var(--mh-surface)}',
-      '.mh-spin{display:flex;flex-direction:column;gap:8px;background:var(--mh-surface2)}',
-      '.mh-spinTop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
-      '.mh-spinActions{display:flex;gap:8px;flex-wrap:wrap}',
-      '.mh-chips{display:flex;gap:8px;flex-wrap:wrap}',
-      '.mh-chip{border:1px solid var(--mh-line);border-radius:999px;background:var(--mh-surface);padding:4px 12px;font-size:13px}',
-      '.mh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}',
-      '.mh-idea{display:flex;flex-direction:column;gap:4px}',
-      '.mh-ideaTitle{display:flex;align-items:center;gap:8px;font-weight:500;overflow-wrap:anywhere}',
-      '.mh-emoji{font-size:18px;line-height:1.2}',
-      '.mh-tag{margin:2px 0 0;color:var(--mh-muted);font-size:13px}',
-      '.mh-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--mh-muted);font-size:12px}',
-      '.mh-level{color:var(--mh-brand);letter-spacing:1px}',
-      '.mh-cardActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}',
-      '.mh-steps{margin:10px 0 0;padding-inline-start:20px;font-size:13px;display:flex;flex-direction:column;gap:4px}',
+      '.mh-h2{margin:0;font-size:16px;line-height:22px;font-weight:500}',
+      '.mh-h3{margin:0;font-size:14px;line-height:20px;font-weight:500}',
+      '.mh-foot{margin:4px 0 0;color:var(--mh-muted);font-size:11px;font-family:var(--mh-mono)}',
+      '.mh-card{position:relative;border:1px solid var(--mh-line);border-radius:12px;padding:14px 16px;background:var(--mh-surface)}',
+      '.mh-card::before,.mh-card::after{content:\'\';position:absolute;width:9px;height:9px;border:0 solid var(--mh-line2);pointer-events:none;opacity:.9}',
+      '.mh-card::before{top:5px;left:5px;border-top-width:1px;border-left-width:1px}',
+      '.mh-card::after{bottom:5px;right:5px;border-bottom-width:1px;border-right-width:1px}',
+      '.mh-hero{position:relative}',
+      '.mh-hero::before,.mh-hero::after{content:\'\';position:absolute;width:12px;height:12px;border:0 solid var(--mh-brand);opacity:.5;pointer-events:none}',
+      '.mh-hero::before{top:6px;left:6px;border-top-width:1px;border-left-width:1px}',
+      '.mh-hero::after{bottom:6px;right:6px;border-bottom-width:1px;border-right-width:1px}',
+      '.mh-blockHead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;justify-content:space-between}',
+      '.mh-nextText{margin:6px 0 10px;font-size:13px}',
+      '.mh-context{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}',
+      '.mh-tips{display:flex;flex-direction:column;gap:10px}',
       '.mh-btn{appearance:none;border:1px solid var(--mh-line2);border-radius:8px;background:var(--mh-surface);color:var(--mh-ink);padding:5px 11px;font:inherit;font-size:13px;line-height:20px;cursor:pointer}',
       '.mh-btn:hover:enabled{background:var(--mh-surface2)}',
       '.mh-btn:disabled{opacity:.45;cursor:default}',
       '.mh-btn[data-variant=primary]{background:var(--mh-brand);border-color:transparent;color:var(--dsw-alias-label-primary-foreground,#fff)}',
       '.mh-btn[data-variant=primary]:hover:enabled{filter:brightness(1.06)}',
-      '.mh-btn:focus-visible,.mh-stage:focus-visible,.mh-iconBtn:focus-visible,.mh-input:focus-visible{outline:2px solid var(--mh-brand);outline-offset:2px}',
+      '.mh-btn:focus-visible,.mh-stage:focus-visible,.mh-iconBtn:focus-visible,.mh-input:focus-visible,.mh-tab:focus-visible,.mh-filter:focus-visible{outline:2px solid var(--mh-brand);outline-offset:2px}',
       '.mh-addRow{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}',
       '.mh-input{flex:1 1 220px;min-width:0;border:1px solid var(--mh-line2);border-radius:8px;background:var(--mh-base);color:var(--mh-ink);padding:5px 10px;font:inherit;font-size:13px;line-height:20px}',
+      '.mh-field{display:flex;flex-direction:column;gap:4px;min-width:0}',
+      '.mh-fieldInline{flex-direction:row;align-items:center;gap:6px}',
+      '.mh-number{width:76px;border:1px solid var(--mh-line2);border-radius:8px;background:var(--mh-base);color:var(--mh-ink);padding:4px 8px;font:inherit;font-size:13px;font-family:var(--mh-mono)}',
+      '.mh-unit{color:var(--mh-muted);font-size:11px;font-family:var(--mh-mono)}',
+      '.mh-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end}',
+      '.mh-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--mh-line2);border-radius:999px;padding:1px 10px;font-size:11px;font-family:var(--mh-mono);letter-spacing:.04em}',
+      '.mh-pill[data-state=connected],.mh-pill[data-state=done]{border-color:var(--mh-ok);color:var(--mh-ok)}',
+      '.mh-pill[data-state=printing]{border-color:var(--mh-brand);color:var(--mh-brand)}',
+      '.mh-pill[data-state=retrying],.mh-pill[data-state=failed]{border-color:var(--mh-warn);color:var(--mh-warn)}',
+      '.mh-chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+      '.mh-chip{border:1px solid var(--mh-line);border-radius:999px;background:var(--mh-surface);padding:4px 12px;font-size:13px}',
+      '.mh-filter{appearance:none;border:1px solid var(--mh-line2);background:var(--mh-surface);color:var(--mh-muted);border-radius:999px;padding:3px 12px;font:inherit;font-size:12px;line-height:18px;letter-spacing:.06em;cursor:pointer}',
+      '.mh-filter[aria-pressed=true]{color:var(--mh-ink);border-color:var(--mh-brand);box-shadow:inset 0 0 0 1px var(--mh-brand)}',
+      '.mh-level{color:var(--mh-brand);letter-spacing:1px}',
+      '.mh-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}',
+      '.mh-stat{position:relative;border:1px solid var(--mh-line);border-radius:12px;padding:10px 12px;background:var(--mh-surface);display:flex;flex-direction:column;gap:2px;overflow:hidden}',
+      '.mh-stat::after{content:\'\';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--mh-line2)}',
+      '.mh-stat[data-accent=true]::after{background:var(--mh-gold)}',
+      '.mh-statValue{font-size:22px;line-height:1.2;font-weight:600}',
+      '.mh-hero{border:1px solid var(--mh-line);border-radius:14px;padding:16px;background:linear-gradient(180deg,var(--mh-surface2),var(--mh-surface));display:flex;flex-direction:column;gap:8px}',
+      '.mh-heroHead{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}',
+      '.mh-heroTitle{margin:0;font-size:17px;line-height:25px;font-weight:600;overflow-wrap:anywhere}',
+      '.mh-heroMeta{display:flex;gap:8px;align-items:baseline;margin:0;font-size:13px;color:var(--mh-muted)}',
+      '.mh-heroNote{margin:0;font-size:12px;color:var(--mh-muted);overflow-wrap:anywhere}',
+      '.mh-cardActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}',
+      '.mh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}',
+      '.mh-idea{display:flex;flex-direction:column;gap:4px;height:100%}',
+      '.mh-idea .mh-cardActions{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+      '.mh-idea .mh-cardActions>.mh-btn:nth-child(3){grid-column:1 / -1}',
+      '.mh-ideaTitle{display:flex;align-items:center;gap:8px;font-weight:500;overflow-wrap:anywhere}',
+      '.mh-emoji{font-size:18px;line-height:1.2}',
+      '.mh-tag{margin:2px 0 0;color:var(--mh-muted);font-size:13px}',
+      '.mh-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--mh-muted);font-size:11px;font-family:var(--mh-mono)}',
+      '.mh-steps{margin:8px 0 0;padding-inline-start:18px;font-size:13px;display:flex;flex-direction:column;gap:4px}',
+      '.mh-spin{display:flex;flex-direction:column;gap:8px}',
+      '.mh-spinTop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
+      '.mh-spinActions{display:flex;gap:8px;flex-wrap:wrap}',
       '.mh-empty{margin:0}',
       '.mh-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}',
       '.mh-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--mh-line);flex-wrap:wrap}',
       '.mh-row:first-child{border-top:0}',
-      '.mh-rowMain{flex:1 1 160px;min-width:0;display:flex;flex-direction:column;gap:0}',
+      '.mh-rowActive{background:var(--mh-surface2);border-radius:8px;padding-inline:8px}',
+      '.mh-rowMain{flex:1 1 160px;min-width:0;display:flex;flex-direction:column}',
       '.mh-rowTitle{overflow-wrap:anywhere}',
-      '.mh-rowNote{color:var(--mh-muted);font-size:12px;overflow-wrap:anywhere}',
+      '.mh-rowNote{color:var(--mh-muted);font-size:11px;font-family:var(--mh-mono);overflow-wrap:anywhere}',
       '.mh-stages{display:flex;gap:2px;flex-wrap:wrap}',
       '.mh-stage{appearance:none;border:1px solid transparent;background:transparent;color:var(--mh-muted);border-radius:6px;padding:2px 8px;font:inherit;font-size:12px;line-height:18px;cursor:pointer}',
-      '.mh-stage[aria-pressed=true]{border-color:var(--mh-line2);background:var(--mh-surface2);color:var(--mh-ink)}',
+      '.mh-stage[aria-pressed=true]{border-color:transparent;background:var(--mh-brand);color:var(--dsw-alias-label-primary-foreground,#fff)}',
+      '.mh-stage:hover:not([aria-pressed=true]){color:var(--mh-ink)}',
       '.mh-iconBtn{appearance:none;border:1px solid transparent;background:transparent;color:var(--mh-muted);border-radius:6px;padding:2px 8px;font:inherit;font-size:13px;line-height:18px;cursor:pointer}',
       '.mh-iconBtn:hover{color:var(--mh-ink);background:var(--mh-surface2)}',
+      '.mh-badge{margin-inline-start:8px;padding:0 8px;border-radius:999px;border:1px solid var(--mh-brand);color:var(--mh-brand);font-size:10px;line-height:16px;font-family:var(--mh-mono);white-space:nowrap}',
       '.mh-checkHead{display:flex;align-items:center;gap:12px;margin-bottom:8px}',
       '.mh-bar{flex:1 1 auto;height:6px;border-radius:999px;background:var(--mh-line);overflow:hidden}',
-      '.mh-barFill{height:100%;background:var(--mh-ok);transition:width .2s ease}',
-      '@media(prefers-reduced-motion:reduce){.mh-barFill{transition:none}}',
+      '.mh-barFill{height:100%;background:linear-gradient(90deg,var(--mh-accent),var(--mh-brand));transition:width .2s ease}',
       '.mh-checks{display:flex;flex-direction:column;gap:4px}',
       '.mh-check{display:flex;align-items:flex-start;gap:10px;padding:4px 0;font-size:13px;cursor:pointer}',
       '.mh-check input{margin:4px 0 0;width:15px;height:15px;flex:none;accent-color:var(--mh-brand)}',
       '.mh-safety{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}',
       '.mh-safety li{display:flex;gap:8px}',
-      '.mh-safety li::before{content:"·";color:var(--mh-warn);font-weight:700}',
-      '.mh-banner{margin:0;padding:8px 12px;border:1px solid var(--mh-line2);border-radius:8px;font-size:13px;color:var(--mh-muted)}',
+      '.mh-safety li::before{content:\'·\';color:var(--mh-warn);font-weight:700}',
+      '.mh-doneList{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}',
+      '.mh-doneRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--mh-line);padding-top:6px}',
+      '.mh-doneRow:first-child{border-top:0;padding-top:0}',
+      '.mh-doneTitle{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}',
+      '.mh-banner{margin:0;padding:8px 12px;border:1px solid var(--mh-line2);border-radius:8px;font-size:12px;color:var(--mh-muted);font-family:var(--mh-mono)}',
       '.mh-bannerOk{color:var(--mh-ink);border-color:var(--mh-ok)}',
-      '.mh-link{appearance:none;border:0;background:none;color:var(--mh-brand);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline;padding:0}',
-      '.mh-foot{margin:0;color:var(--mh-muted);font-size:12px}',
-      '.mh-3d{display:flex;flex-direction:column;gap:10px}',
-      '.mh-canvasWrap{border:1px solid var(--mh-line);border-radius:10px;overflow:hidden;background:var(--mh-surface2)}',
-      '.mh-canvas{display:block;width:100%;height:380px;touch-action:none;cursor:grab}',
-      '.mh-canvas[data-dragging=true]{cursor:grabbing}',
+      '.mh-link{appearance:none;border:0;background:none;color:var(--mh-brand);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0}',
+      '.mh-3d{display:flex;flex-direction:column;gap:12px}',
+      '.mh-canvasWrap{position:relative;border:1px solid var(--mh-console-line);border-radius:14px;overflow:hidden}',
+      '.mh-viewport{background:radial-gradient(120% 90% at 50% 0%,#141c26 0%,#0a0e14 72%);color:var(--mh-console-ink);--mh-accent:var(--mh-console-accent)}',
+      '.mh-canvas{display:block;width:100%;height:420px;touch-action:none;cursor:grab;background:transparent}',
       '@media(max-width:767px){.mh-canvas{height:300px}}',
+      '.mh-canvas[data-dragging=true]{cursor:grabbing}',
+      '.mh-hudTop{position:absolute;top:10px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2}',
+      '.mh-hudBottom{position:absolute;bottom:10px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2}',
+      '.mh-hudTop .mh-kicker{color:var(--mh-console-muted)}',
+      '.mh-hudTag{font-family:var(--mh-mono);font-size:10px;letter-spacing:.12em;color:var(--mh-console-muted)}',
+      '.mh-corner{position:absolute;width:14px;height:14px;border:0 solid var(--mh-console-accent);opacity:.65;pointer-events:none;z-index:2}',
+      '.mh-cornerTL{top:8px;left:8px;border-top-width:1px;border-left-width:1px}',
+      '.mh-cornerTR{top:8px;right:8px;border-top-width:1px;border-right-width:1px}',
+      '.mh-cornerBL{bottom:8px;left:8px;border-bottom-width:1px;border-left-width:1px}',
+      '.mh-cornerBR{bottom:8px;right:8px;border-bottom-width:1px;border-right-width:1px}',
+      '.mh-scanline{position:absolute;left:0;right:0;top:-140px;height:140px;background:linear-gradient(180deg,transparent,rgba(61,219,196,.07),transparent);pointer-events:none;animation:mhScan 7s linear infinite;z-index:1}',
       '.mh-3dRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
       '.mh-seg{display:inline-flex;border:1px solid var(--mh-line2);border-radius:8px;overflow:hidden}',
       '.mh-seg button{appearance:none;border:0;background:transparent;color:var(--mh-ink);padding:4px 10px;font:inherit;font-size:12px;line-height:18px;cursor:pointer}',
       '.mh-seg button[aria-pressed=true]{background:var(--mh-brand);color:var(--dsw-alias-label-primary-foreground,#fff)}',
-      '.mh-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mh-muted)}',
-      '.mh-fieldInline{flex-direction:row;align-items:center;gap:6px}',
-      '.mh-number{width:74px;border:1px solid var(--mh-line2);border-radius:8px;background:var(--mh-base);color:var(--mh-ink);padding:4px 8px;font:inherit;font-size:13px}',
-      '.mh-unit{color:var(--mh-muted);font-size:12px}',
-      '.mh-hud{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mh-muted)}',
-      '.mh-hud b{color:var(--mh-ink);font-weight:500}',
-      '.mh-ok{color:var(--mh-ok)}',
-      '.mh-warn{color:var(--mh-warn)}',
-      '.mh-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--mh-line2);border-radius:999px;padding:1px 10px;font-size:12px}',
-      '.mh-pill[data-state=connected]{border-color:var(--mh-ok);color:var(--mh-ok)}',
-      '.mh-pill[data-state=retrying],.mh-pill[data-state=failed]{border-color:var(--mh-warn);color:var(--mh-warn)}',
-      '.mh-printerRows{display:flex;flex-direction:column;gap:8px}',
-      '.mh-printerLive{display:flex;flex-direction:column;gap:8px}',
-      '.mh-meter{flex:1 1 160px;height:8px;border-radius:999px;background:var(--mh-line);overflow:hidden}',
-      '.mh-meterFill{height:100%;background:var(--mh-brand);transition:width .4s ease}',
-      '@media(prefers-reduced-motion:reduce){.mh-meterFill{transition:none}}',
-      '.mh-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;align-items:end}',
-      '.mh-form .mh-input{width:100%}',
-      '.mh-section{scroll-margin-top:16px}',
-      '.mh-rail{display:flex;gap:6px;flex-wrap:wrap;padding:6px;border:1px solid var(--mh-line);border-radius:12px;background:var(--mh-surface)}',
-      '.mh-railStep{appearance:none;border:1px solid transparent;background:transparent;color:var(--mh-muted);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;line-height:18px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}',
-      '.mh-railStep:hover{background:var(--mh-surface2)}',
-      '.mh-railStep[data-state=done]{color:var(--mh-ok)}',
-      '.mh-railStep[data-state=current]{border-color:var(--mh-brand);color:var(--mh-ink);background:var(--mh-surface2)}',
-      '.mh-railNo{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:999px;border:1px solid currentColor;font-size:11px}',
-      '.mh-stepNo{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:var(--mh-brand);color:var(--dsw-alias-label-primary-foreground,#fff);font-size:12px;font-weight:600}',
-      '.mh-block{display:flex;flex-direction:column;gap:10px}',
-      '.mh-blockHead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;justify-content:space-between}',
-      '.mh-h3{margin:0;font-size:14px;line-height:20px;font-weight:500}',
-      '.mh-active{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:13px}',
-      '.mh-activeLabel{color:var(--mh-muted);font-size:12px}',
-      '.mh-badge{margin-inline-start:8px;padding:0 8px;border-radius:999px;border:1px solid var(--mh-brand);color:var(--mh-brand);font-size:11px;line-height:16px;white-space:nowrap}',
-      '.mh-rowActive{background:var(--mh-surface2);border-radius:8px}',
-      '.mh-pill[data-state=printing]{border-color:var(--mh-brand);color:var(--mh-brand)}',
-      '.mh-pill[data-state=done]{border-color:var(--mh-ok);color:var(--mh-ok)}',
-      '.mh-starRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}',
-      '.mh-starBig{font-size:16px;font-weight:500}',
-      '.mh-doneList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}',
-      '.mh-doneRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--mh-line);padding-top:6px}',
-      '.mh-doneRow:first-child{border-top:0;padding-top:0}',
-      '.mh-doneTitle{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}'
+      '.mh-hud{display:flex;gap:0;flex-wrap:wrap;font-size:12px;color:var(--mh-muted);border:1px solid var(--mh-line);border-radius:10px;background:var(--mh-surface2);overflow:hidden}',
+      '.mh-hud>span{padding:7px 12px;border-left:1px solid var(--mh-line);display:inline-flex;align-items:baseline;gap:4px}',
+      '.mh-hud>span:first-child{border-left:0}',
+      '.mh-hud b{color:var(--mh-ink);font-weight:500;font-family:var(--mh-mono)}',
+      '.mh-console{--mh-accent:var(--mh-console-accent);position:relative;border:1px solid var(--mh-console-line);border-radius:14px;padding:14px 16px;background:linear-gradient(180deg,#10161f,#0b1017);color:var(--mh-console-ink);display:flex;flex-direction:column;gap:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(61,219,196,.16)}',
+      '.mh-console::before{content:\'\';position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.022) 0 1px,transparent 1px 3px)}',
+      '.mh-console>*{position:relative;z-index:1}',
+      '.mh-console .mh-kicker{color:var(--mh-console-muted)}',
+      '.mh-consoleHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.mh-consoleState{font-size:12px;color:var(--mh-console-ink);font-family:var(--mh-mono)}',
+      '.mh-consoleHost{font-size:11px;color:var(--mh-console-muted)}',
+      '.mh-consoleHint{margin:0;font-size:12px;color:var(--mh-console-muted);line-height:1.6}',
+      '.mh-consoleWarn{color:#f0b46a}',
+      '.mh-consoleFoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--mh-console-line);padding-top:10px}',
+      '.mh-consoleFootNote{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mh-console-muted);font-family:var(--mh-mono)}',
+      '.mh-console .mh-btn{background:#141c26;border-color:var(--mh-console-line2);color:var(--mh-console-ink)}',
+      '.mh-console .mh-btn:hover:enabled{background:#1a2431}',
+      '.mh-console .mh-btn[data-variant=primary]{background:var(--mh-console-accent);border-color:transparent;color:#06251f}',
+      '.mh-inputConsole{background:#0b1017;border-color:var(--mh-console-line2);color:var(--mh-console-ink)}',
+      '.mh-inputConsole::placeholder{color:#5d6b7c}',
+      '.mh-formConsole{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}',
+      '.mh-deviceBody{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:center}',
+      '@media(max-width:860px){.mh-deviceBody{grid-template-columns:minmax(0,1fr);justify-items:start}}',
+      '.mh-deviceMini .mh-deviceBody{display:flex;gap:14px;flex-wrap:wrap;align-items:center}',
+      '.mh-deviceInfo{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:6px}',
+      '.mh-deviceJob{font-size:14px;font-weight:500;overflow-wrap:anywhere}',
+      '.mh-dot{width:8px;height:8px;border-radius:50%;background:#6b7686;flex:none}',
+      '.mh-dot[data-on=false]{background:#6b7686;box-shadow:0 0 0 3px rgba(107,118,134,.16)}',
+      '.mh-dot[data-on=true]{background:var(--mh-console-accent);box-shadow:0 0 0 3px rgba(61,219,196,.18),0 0 10px rgba(61,219,196,.55);animation:mhPulse 2.4s ease-in-out infinite}',
+      '.mh-ring{width:132px;height:132px;border-radius:50%;flex:none;display:grid;place-items:center}',
+      '.mh-ringInner{width:104px;height:104px;border-radius:50%;background:var(--mh-console-bg);box-shadow:inset 0 0 0 1px var(--mh-console-line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}',
+      '.mh-ringValue{font-size:26px;line-height:1;font-weight:600;color:var(--mh-console-ink);display:inline-flex;align-items:baseline}',
+      '.mh-ringPct{font-size:12px;color:var(--mh-console-muted);margin-left:2px;font-family:var(--mh-mono)}',
+      '.mh-ringCaption{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--mh-console-muted);font-family:var(--mh-mono)}',
+      '.mh-hudRow{display:flex;gap:20px;flex-wrap:wrap}',
+      '.mh-metric{display:flex;flex-direction:column;gap:2px;min-width:0}',
+      '.mh-metricLabel{font-family:var(--mh-mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--mh-console-muted)}',
+      '.mh-metricValue{font-size:15px;color:var(--mh-console-ink);display:inline-flex;align-items:baseline;gap:3px}',
+      '.mh-metricUnit{font-size:10px;color:var(--mh-console-muted);font-family:var(--mh-mono)}',
+      '.mh-temps{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;flex:1 1 240px;min-width:0}',
+      '.mh-temp{display:flex;flex-direction:column;gap:6px;min-width:0}',
+      '.mh-tempHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px}',
+      '.mh-tempValue{font-size:13px;color:var(--mh-console-ink);white-space:nowrap}',
+      '.mh-tempUnit{font-size:10px;color:var(--mh-console-muted);margin-left:2px}',
+      '.mh-tempTrack{position:relative;height:6px;border-radius:999px;background:rgba(122,132,148,.18)}',
+      '.mh-tempFill{height:100%;border-radius:999px;background:linear-gradient(90deg,#2f9e8f,#3ddbc4);transition:width .3s ease}',
+      '.mh-tempTarget{position:absolute;top:-3px;width:2px;height:12px;background:var(--mh-gold);border-radius:1px;transform:translateX(-1px)}',
+      '@keyframes mhPulse{0%,100%{opacity:1}50%{opacity:.45}}',
+      '@keyframes mhScan{0%{transform:translateY(0)}100%{transform:translateY(620px)}}',
+      '@media(prefers-reduced-motion:reduce){.mh-dot[data-on=true]{animation:none}.mh-scanline{display:none}.mh-barFill,.mh-tempFill{transition:none}}'
     ].join('\n')
 
     // ── plugin ────────────────────────────────────────────────────────────

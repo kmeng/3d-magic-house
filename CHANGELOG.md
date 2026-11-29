@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0
+
+- The panel is now **five pages** behind a tab bar — Overview, Ideas, Design, Projects, Printer —
+  instead of one long scroll. The last page is remembered, the tab that still needs work is marked,
+  and each tab follows the same five-step order as before.
+- Overview page: dashboard with the project in progress, a live progress ring, the next step and the
+  finished list.
+- Design page: the 3D view now auto-frames the design itself, progress is drawn as one glowing plane
+  instead of a second solid, and volume / weight / fit sit in a HUD strip.
+- Printer page: device console with a radial progress ring, temperature bars with target ticks,
+  layer and job metrics, and a read-only footer.
+- Ideas page: difficulty filter, equal-height cards with bottom-anchored actions, and adding a card
+  now jumps straight to Design.
+- Visual pass: monospace numerals and kickers, corner brackets, a masked micro-grid background,
+  viewport scanline and HUD corners, a pulsing status dot and tab ticks. All motion respects
+  `prefers-reduced-motion`.
+- The render suite now drives every page: navigation, per-page content, canvas painting on Design,
+  the live console on Printer, and an all-routes-down fallback.
+
 ## 0.1.0
 
 First public version.
