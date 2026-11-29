@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="3D magic house">
+  <path d="M6.4 16.6 18 7l11.6 9.6" fill="none" stroke="#C9652A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M9.4 15.2V27.6h17.2V15.2" fill="#E07B39"/>
+  <path d="M14.9 27.6v-6.3h6.2v6.3" fill="#F7E8D8"/>
+  <path d="M6 29.4h24" fill="none" stroke="#7C858F" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M28.6 4.1l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="#2F9E8F"/>
+</svg>

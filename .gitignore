@@ -1,0 +1,9 @@
+# The child's board and the printer credentials are runtime data, never commits.
+data/state.json
+data/printer.json
+data/*.tmp
+
+node_modules/
+.DS_Store
+*.log
+npm-debug.log*

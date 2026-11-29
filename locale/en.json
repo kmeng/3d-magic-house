@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "3D magic house",
+    "description": "Adds a 3D magic house entry to the left sidebar: a five-step workshop for a child with a Bambu Lab P2S. (1) Ideas — spin a wheel or pick one of ten project cards. (2) Sizing — a hand-written 3D view of the 256 mm build volume; drag to rotate, change length/width/height, and see volume, a solid-PLA weight guess and whether it fits. (3) Queue — a project board moving from idea to design to printing to done, plus a six-item pre-print checklist. (4) Print — save the printer's LAN address, serial and access code to watch live progress, remaining time, nozzle and bed temperatures. (5) Stars — every finished print earns a star. Any step can hand its work to the AI in a new chat. The board lives in data/state.json and the printer credentials in data/printer.json (mode 0600, access code in clear; delete that file to forget it). It only talks to your printer on the local network: no Bambu account, no cloud, no third-party request. The magic_house tool lets the agent read and update the same board and read printer status; the address and access code are only entered in the panel."
+  }
+}

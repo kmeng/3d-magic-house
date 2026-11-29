@@ -1,0 +1,57 @@
+{
+  "name": "dsh-3d-magic-house",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "3D 魔法屋 — a five-step print workshop for a child: find an idea, size it in a 3D view, queue it, watch the printer, collect stars. Bambu Lab P2S, LAN read-only.",
+  "license": "MIT",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "3d-printing",
+    "bambu-lab",
+    "kids"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "icon": "icon.svg",
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/**/*.js",
+    "cordis.patch.yml",
+    "data/ideas.json",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "test/**/*.mjs",
+    "CHANGELOG.md",
+    "PUBLISHING.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node test/run.mjs"
+  }
+}

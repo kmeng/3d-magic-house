@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "note": " printables are sized for a 256 x 256 x 256 mm build volume with a 0.4 mm nozzle in PLA. Minutes and grams are rough single-colour estimates, not slicer results.",
+  "cards": [
+    {
+      "id": "keychain",
+      "emoji": "🔑",
+      "level": 1,
+      "minutes": 25,
+      "grams": 8,
+      "zh": {
+        "title": "名字钥匙扣",
+        "tag": "把自己的名字变成能挂书包的小牌子",
+        "steps": [
+          "让 AI 给名字写 3 个造型：圆牌、动物、字母块",
+          "在 Bambu Studio 里打字、调字号，厚度做 2.5-3 mm",
+          "打出来穿个环，挂到书包或水壶上"
+        ],
+        "ai": "我想做一个写着我名字的钥匙扣，名字是「」。帮我出 3 个不同造型的方案，每个都说明尺寸、厚度、字怎么立起来不掉，以及大概多少克料。"
+      },
+      "en": {
+        "title": "Name keychain",
+        "tag": "Turn your name into a tag for your school bag",
+        "steps": [
+          "Ask the AI for three shapes: round disc, animal, letter block",
+          "Type the name in Bambu Studio, 2.5-3 mm thick",
+          "Print it, add a ring, hang it on your bag or bottle"
+        ],
+        "ai": "I want a keychain with my name on it, my name is \"\". Give me three different shapes and explain size, thickness, how the letters stay attached, and the rough filament weight."
+      }
+    },
+    {
+      "id": "magnet",
+      "emoji": "🧲",
+      "level": 1,
+      "minutes": 40,
+      "grams": 10,
+      "zh": {
+        "title": "冰箱贴全家福",
+        "tag": "给家里人各做一个表情包冰箱贴",
+        "steps": [
+          "选一个表情或小头像，让 AI 帮你变成简单轮廓",
+          "背面留一个 8 mm 圆坑，深 2 mm，用来粘磁铁",
+          "打印后滴一点胶水，把圆磁铁按进去"
+        ],
+        "ai": "我想做一套表情冰箱贴，家里每个人一个。帮我设计 4 个简单、好打印的表情造型，说明背面怎么留磁铁坑（尺寸和深度），以及打印时要不要加支撑。"
+      },
+      "en": {
+        "title": "Family fridge magnets",
+        "tag": "One silly face magnet per family member",
+        "steps": [
+          "Pick a face or tiny figure, let the AI simplify the outline",
+          "Leave an 8 mm round pocket, 2 mm deep, for the magnet",
+          "Glue a round magnet into the pocket"
+        ],
+        "ai": "I want a set of fridge magnets, one face per family member. Design four simple shapes that print easily, explain the magnet pocket size and depth, and whether supports are needed."
+      }
+    },
+    {
+      "id": "pot",
+      "emoji": "🪴",
+      "level": 1,
+      "minutes": 90,
+      "grams": 45,
+      "zh": {
+        "title": "多肉小花园",
+        "tag": "给自己种的多肉打印一个带排水孔的小花盆",
+        "steps": [
+          "先量一下多肉根球有多大，花盆内径比它大 1 cm",
+          "底部留 2 个排水孔，壁厚 2 mm，打印时口朝上",
+          "装土、种好，浇一点点水放在窗边"
+        ],
+        "ai": "我想给多肉打印一个小花盆。帮我算尺寸（根球直径约 5 cm），设计带排水孔的盆型，说明壁厚、打印朝向和大概用多少克料。"
+      },
+      "en": {
+        "title": "Succulent garden",
+        "tag": "A tiny planter with drainage holes for your own plant",
+        "steps": [
+          "Measure the root ball first, make the inner width 1 cm wider",
+          "Two drainage holes at the bottom, 2 mm walls, print opening up",
+          "Add soil, plant it, water a little, put it by the window"
+        ],
+        "ai": "I want to print a small planter for a succulent. Help me size it (root ball about 5 cm across), design drainage holes, and explain wall thickness, print orientation and rough filament use."
+      }
+    },
+    {
+      "id": "turtle-bank",
+      "emoji": "🐢",
+      "level": 2,
+      "minutes": 180,
+      "grams": 60,
+      "zh": {
+        "title": "乌龟存钱罐",
+        "tag": "把零花钱塞进一只自己设计的乌龟里",
+        "steps": [
+          "让 AI 拆成三块：龟壳、身体、底盖，方便塞硬币",
+          "硬币口做成 32 x 4 mm 的长条，底盖用卡扣不用螺丝",
+          "打印好把三块拼起来，转一下底盖试试会不会掉"
+        ],
+        "ai": "我想做一个乌龟造型的存钱罐，能塞进一元硬币。帮我设计分件方案（龟壳/身体/底盖），说明硬币口尺寸、卡扣怎么配合、每块怎么摆放打印最省支撑。"
+      },
+      "en": {
+        "title": "Turtle coin bank",
+        "tag": "Drop your pocket money into a turtle you designed",
+        "steps": [
+          "Split into shell, body and base so coins can go in",
+          "Coin slot 32 x 4 mm, snap-fit base instead of screws",
+          "Print all three, snap them together, twist the base to test it"
+        ],
+        "ai": "I want a turtle-shaped coin bank that takes coins. Design the parts (shell, body, base), specify the coin slot size, how the snap fit works, and how to orient each part for the least support."
+      }
+    },
+    {
+      "id": "maze",
+      "emoji": "🌀",
+      "level": 2,
+      "minutes": 120,
+      "grams": 40,
+      "zh": {
+        "title": "口袋迷宫",
+        "tag": "一个能拿在手上晃的滚珠迷宫",
+        "steps": [
+          "先画一张 12 x 12 cm 的迷宫图，用 AI 帮你检查有没有死路",
+          "墙高 4 mm，顶上盖一块透明片粘住，别让珠子跑出来",
+          "用小钢珠试玩，通关了就再做一张更难的"
+        ],
+        "ai": "我想做一个掌上滚珠迷宫。先跟我确认迷宫大小和难度，再给出一张能打印的迷宫布局，说明墙高、通道宽度、怎么加顶盖，以及用什么珠子。"
+      },
+      "en": {
+        "title": "Pocket maze",
+        "tag": "A ball maze you tilt with your hands",
+        "steps": [
+          "Draw a maze first, ask the AI to check it has a real path",
+          "Walls 4 mm high, glue a clear lid on top so the ball stays in",
+          "Test it with a steel ball, then make a harder one"
+        ],
+        "ai": "I want a handheld ball maze. Confirm the size and difficulty with me first, then give a maze layout I can print, with wall height, corridor width, how to add a lid, and which ball to use."
+      }
+    },
+    {
+      "id": "spinner",
+      "emoji": "⚙️",
+      "level": 2,
+      "minutes": 90,
+      "grams": 35,
+      "zh": {
+        "title": "齿轮陀螺",
+        "tag": "捏一下就能转很久的小陀螺",
+        "steps": [
+          "让 AI 讲清楚哪几块要留 0.3 mm 的间隙，不然会转不动",
+          "轴承位用直径 6 mm 的圆孔，塞一颗钢珠或直接空转",
+          "打印完先用手慢慢转，卡就剪掉毛边再试"
+        ],
+        "ai": "我想做一个齿轮传动的小陀螺。帮我设计齿轮齿数和传动比，说明每处该留多少间隙、怎么摆放打印，以及怎么调才转得久。"
+      },
+      "en": {
+        "title": "Gear spinner",
+        "tag": "Spin it and watch it keep going",
+        "steps": [
+          "Ask the AI where 0.3 mm clearance is needed, or nothing moves",
+          "6 mm hole for a steel ball bearing, or just spin it dry",
+          "Turn it by hand first, trim any stringing if it catches"
+        ],
+        "ai": "I want a small gear-driven spinner. Choose gear tooth counts and ratio, explain the clearance at every moving joint, the print orientation, and how to tune it for a longer spin."
+      }
+    },
+    {
+      "id": "dragon",
+      "emoji": "🐉",
+      "level": 3,
+      "minutes": 240,
+      "grams": 70,
+      "zh": {
+        "title": "会动的小龙",
+        "tag": "一节一节打印出来、已经连在一起的关节龙",
+        "steps": [
+          "这种模型叫 print-in-place，各节之间留 0.4 mm 缝隙",
+          "一次打完不要拆支撑，先整条拿下来慢慢扭开",
+          "如果关节粘住，吹风机吹热再扭，别硬掰"
+        ],
+        "ai": "我想打印一条一体成型的关节小龙（print-in-place）。帮我设计 6-8 节的身体、关节缝隙、龙头和尾巴的造型，说明为什么不能加支撑、什么时候可以用力扭。"
+      },
+      "en": {
+        "title": "Moving dragon",
+        "tag": "A jointed dragon printed already linked together",
+        "steps": [
+          "This is print-in-place: leave 0.4 mm between segments",
+          "Print in one go, then free the joints by wiggling gently",
+          "If a joint is stuck, warm it with a hair dryer, never force it"
+        ],
+        "ai": "I want a print-in-place jointed dragon. Design a 6-8 segment body with the joint clearance, a head and a tail, and explain why it needs no supports and when I can safely bend the joints."
+      }
+    },
+    {
+      "id": "stamp",
+      "emoji": "🔖",
+      "level": 2,
+      "minutes": 60,
+      "grams": 20,
+      "zh": {
+        "title": "我的印章",
+        "tag": "印在作业本和信封上的专属图案",
+        "steps": [
+          "图案要镜像，不然印出来是反的，让 AI 帮你确认",
+          "凸起做 1.2 mm 高，底部加大 1 mm 才能压稳",
+          "先用印泥在废纸上试，太浅就再加重压"
+        ],
+        "ai": "我想做一个自己的图案印章。帮我设计可以直接打印的印章（包括镜像处理），说明凸起高度、底座尺寸，以及怎么印才清楚。"
+      },
+      "en": {
+        "title": "My own stamp",
+        "tag": "A personal mark for notebooks and letters",
+        "steps": [
+          "The artwork must be mirrored, ask the AI to double-check it",
+          "1.2 mm raised lines, plus a 1 mm wider base so it presses flat",
+          "Test on scrap paper with an ink pad, press harder if it is faint"
+        ],
+        "ai": "I want a stamp with my own design. Give me a print-ready stamp design (including the mirror step), the raised line height, base size, and how to get a clean print."
+      }
+    },
+    {
+      "id": "pencil-castle",
+      "emoji": "🏰",
+      "level": 1,
+      "minutes": 120,
+      "grams": 55,
+      "zh": {
+        "title": "笔筒城堡",
+        "tag": "让铅笔住进一座有塔楼的小城堡",
+        "steps": [
+          "先决定要塞几支笔，按笔的直径算内径",
+          "塔楼做成空心的，能藏橡皮和削笔器",
+          "底部加 1 mm 外沿，放桌上不容易倒"
+        ],
+        "ai": "我想做一个城堡造型的笔筒。帮我按 12 支铅笔计算内径和高度，设计 3 个塔楼和藏小东西的空格，说明怎么打印不倒、大概多少克料。"
+      },
+      "en": {
+        "title": "Pencil castle",
+        "tag": "Give your pencils a castle to live in",
+        "steps": [
+          "Decide how many pencils fit, then size the inner diameter",
+          "Hollow towers can hide an eraser and a sharpener",
+          "Add a 1 mm foot so it does not tip over"
+        ],
+        "ai": "I want a castle-shaped pen holder. Size it for 12 pencils, design three towers plus a hollow spot for small things, and explain how it stays upright while printing and roughly how much filament it uses."
+      }
+    },
+    {
+      "id": "lamp",
+      "emoji": "🏮",
+      "level": 2,
+      "minutes": 180,
+      "grams": 50,
+      "zh": {
+        "title": "夜光灯罩",
+        "tag": "套在小灯串上的发光小房子",
+        "steps": [
+          "灯罩壁厚做 1.2-1.5 mm，太厚就透不出光",
+          "先确认灯的尺寸，罩子内径比灯大 3 mm",
+          "用 PLA 打可以，但别靠近热灯泡，只配低压小灯"
+        ],
+        "ai": "我想做一个套在低压小灯串上的灯罩。帮我设计一个发光小房子的造型，说明壁厚、内径、底部开口怎么留，以及为什么只能用低压冷光小灯。"
+      },
+      "en": {
+        "title": "Night light shade",
+        "tag": "A little glowing house over a low-voltage lamp",
+        "steps": [
+          "1.2-1.5 mm walls, thicker blocks the light",
+          "Measure the lamp first, inner width 3 mm larger",
+          "PLA is fine, but only with a low-voltage cold LED, never a hot bulb"
+        ],
+        "ai": "I want a shade for a low-voltage LED string light. Design a small glowing house, explain wall thickness, inner size, the opening at the bottom, and why only a cold low-voltage LED is safe."
+      }
+    }
+  ],
+  "spins": {
+    "subject": ["恐龙", "太空", "海洋", "猫咪", "机器人", "城堡", "水果", "小怪兽", "火车", "树叶"],
+    "verb": ["能装东西", "能发光", "能转起来", "能挂起来", "能当礼物", "能玩一局", "能站起来", "能叠起来"],
+    "twist": ["只用一种颜色", "必须比手掌小", "要写上名字", "能拆成两块", "加一个笑脸", "要放到水里", "要能挂在门上", "必须只花 20 分钟"]
+  }
+}
