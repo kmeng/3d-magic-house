@@ -1503,6 +1503,7 @@ window.__ModuleLoader__.load({
 
     /** Status + result of one AI design run: what it made, its colours and material. */
     function AiPanel(props) {
+      var adjustFieldRef = useRef(null)
       var ai = props.ai
       var spec = ai.spec
       if (spec === null) {
@@ -1589,7 +1590,7 @@ window.__ModuleLoader__.load({
                   event.target.value = ''
                 }
               },
-              ref: function (el) { adjustFieldRef.current = el }
+              ref: adjustFieldRef
             }),
             h(Button, {
               variant: 'primary',
@@ -2523,7 +2524,6 @@ window.__ModuleLoader__.load({
       var [petSize, setPetSize] = useState('normal')
       var lastIdea = useRef(null)
       var modelRuns = useRef(new Map())
-      var adjustFieldRef = useRef(null)
       var geometry = useGeometry(page === 'design' && ai.spec ? ai.spec.parts : null)
       var state = workshop.state
       var projects = state && Array.isArray(state.projects) ? state.projects : []
@@ -2726,6 +2726,7 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ spec: ai.spec, instruction: instruction })
         }).then(readJson).then(function (answer) {
+          if (answer && answer.error) throw new Error(answer.error)
           if (!answer || !answer.spec) throw new Error(T('aiAdjustError'))
           var next = answer.spec
           setAi(function (current) {

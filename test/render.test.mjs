@@ -148,6 +148,7 @@ function renderNode(node, path, out) {
     return
   }
   hosts.push({ type, props })
+  if (typeof props?.ref === 'function') props.ref(makeNode(type))
   if (props && props.ref && typeof props.ref === 'object') {
     props.ref.current = makeNode(type)
     if (props['data-testid']) props.ref.current.testid = props['data-testid']
