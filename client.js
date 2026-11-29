@@ -2560,15 +2560,15 @@ window.__ModuleLoader__.load({
       }
 
       /** One AI design run: create/activate the project, then ask the host to model it. */
-      var startModel = function (idea) {
-        var id = addProject({
+      var startModel = function (idea, existingId) {
+        var id = existingId || addProject({
           title: idea.title,
           emoji: idea.emoji || '✨',
           note: idea.tag || '',
           ideaId: idea.ideaId || null,
           size: idea.size || null
         })
-        lastIdea.current = idea
+        lastIdea.current = { idea: idea, projectId: id }
         navigate('design')
         setAi({ phase: 'thinking', spec: null, source: '', error: '', selected: 0, forId: id })
         fetch(DESIGN_API, {
@@ -2592,7 +2592,11 @@ window.__ModuleLoader__.load({
             return {
               projects: list.map(function (project) {
                 return project.id === id
-                  ? Object.assign({}, project, { spec: answer.spec, status: project.status === 'idea' ? 'design' : project.status })
+                  ? Object.assign({}, project, {
+                    spec: answer.spec,
+                    specSource: answer.source === 'model' ? 'model' : 'local',
+                    status: project.status === 'idea' ? 'design' : project.status
+                  })
                   : project
               })
             }
@@ -2600,6 +2604,29 @@ window.__ModuleLoader__.load({
         }).catch(function (error) {
           setAi({ phase: 'error', spec: null, source: '', error: error && error.message ? error.message : String(error), selected: 0, forId: id })
         })
+      }
+
+      /** Ask for another take on the project that is open, from anywhere. */
+      var reroll = function () {
+        var remembered = lastIdea.current
+        if (remembered && remembered.idea) {
+          void startModel(remembered.idea, remembered.projectId || null)
+          return
+        }
+        if (!active) return
+        var book = workshop.ideas && Array.isArray(workshop.ideas.cards) ? workshop.ideas.cards : []
+        var card = null
+        for (var index = 0; index < book.length; index += 1) {
+          if (book[index].id === active.ideaId) { card = book[index]; break }
+        }
+        void startModel({
+          title: active.title,
+          tag: active.note || '',
+          steps: card ? (card.steps || []) : [],
+          emoji: active.emoji || '✨',
+          ideaId: active.ideaId || null,
+          size: active.size || null
+        }, active.id)
       }
 
       /** Recolour or rematerial one part, and keep the stored copy in step. */
@@ -2646,7 +2673,14 @@ window.__ModuleLoader__.load({
           if (current.forId === activeId) return current
           return storedSpec === null
             ? { phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: activeId }
-            : { phase: 'done', spec: storedSpec, source: 'stored', error: '', selected: 0, forId: activeId }
+            : {
+              phase: 'done',
+              spec: storedSpec,
+              source: active && active.specSource === 'model' ? 'model' : 'stored',
+              error: '',
+              selected: 0,
+              forId: activeId
+            }
         })
       }, [activeId])
 
@@ -2871,11 +2905,11 @@ window.__ModuleLoader__.load({
                 if (ai.spec !== null && !downloadStl(ai.spec)) workshop.flash(T('aiFailed'))
               },
               onSave: function () { workshop.flash(T('aiSaved')) },
-              onReroll: function () { if (lastIdea.current) void startModel(lastIdea.current) },
+              onReroll: reroll,
               onManual: function () {
                 setAi({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: activeId })
               },
-              onRetry: function () { if (lastIdea.current) void startModel(lastIdea.current) }
+              onRetry: reroll
             }),
           h(Model3DCard, {
             active: active,

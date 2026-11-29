@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1
+
+- **「让 AI 再改一版」 now works on any open project**, not only right after a run: it rebuilds the
+  idea from the project (title, note, the idea card's steps and size) and reuses that project instead
+  of adding a duplicate.
+- A stored model remembers where it came from (`specSource`), so reopening a project no longer labels
+  a model result as "built locally".
+
 ## 0.8.0
 
 - **Fixed: AI modelling silently fell back to the local composer.** The request inherited the chat's

@@ -491,6 +491,19 @@ const stlSize = stlFile.blobSize
 if (stlSize === undefined || (stlSize - 84) % 50 !== 0 || stlSize < 500) throw new Error('the STL byte length is wrong: ' + stlSize)
 console.log('PASS ideas: the AI models in place, recolours, switches material and exports a valid STL (', stlSize, 'bytes )')
 
+// "Another take" must work on a stored model, and must reuse its project.
+const projectsBefore = posts.at(-1).state.projects.length
+const rerollButton = buttons('让 AI 再改一版')[0]
+if (!rerollButton) throw new Error('no reroll button on a stored model')
+const designCallsBefore = calls.filter(([url]) => url.includes('/design')).length
+rerollButton.props.onClick()
+for (let tick = 0; tick < 6; tick += 1) await new Promise(resolve => setTimeout(resolve, 0))
+await renderTree(root, out)
+const designCallsAfter = calls.filter(([url]) => url.includes('/design')).length
+if (designCallsAfter !== designCallsBefore + 1) throw new Error('the reroll did not ask the host again')
+if (posts.at(-1).state.projects.length !== projectsBefore) throw new Error('the reroll must reuse the open project, not add one')
+console.log('PASS ideas: "another take" re-asks the host and reuses the open project')
+
 // ── projects page ────────────────────────────────────────────────────────
 view = await goTab('作品')
 expectAll(view, [
