@@ -43,13 +43,15 @@ console.log('PASS config validation (host normalization, serial case, four rejec
 let snapshot = mergePrint(null, { gcode_state: 'RUNNING', mc_percent: 12, nozzle_temper: 218.44, bed_temper: 60 })
 if (snapshot.state !== 'running' || snapshot.progress !== 12) throw new Error('the first report was not applied')
 if (snapshot.nozzle !== 218.4) throw new Error('nozzle was not rounded: ' + snapshot.nozzle)
-snapshot = mergePrint(snapshot, { mc_percent: 40 })
+snapshot = mergePrint(snapshot, { mc_percent: 40, spd_mag: 166, spd_lvl: 3 })
 if (snapshot.progress !== 40) throw new Error('a delta did not update progress')
 if (snapshot.state !== 'running') throw new Error('a delta erased the state')
 if (snapshot.nozzle !== 218.4) throw new Error('a delta erased the temperature')
 snapshot = mergePrint(snapshot, { subtask_name: '乌龟存钱罐', total_layer_num: 88, layer_num: 31 })
 if (snapshot.job !== '乌龟存钱罐' || snapshot.layers !== 88) throw new Error('job/layers missing')
 if (snapshot.remainingMinutes !== null) throw new Error('an absent field should stay null')
+if (snapshot.speedMagnitude !== 166) throw new Error('the speed magnitude was not read: ' + snapshot.speedMagnitude)
+if (snapshot.speedLevel !== 3) throw new Error('the speed level was not read')
 console.log('PASS report merge (deltas keep prior fields, strings and numbers coerced)')
 
 // ── payload splitting ─────────────────────────────────────────────────────

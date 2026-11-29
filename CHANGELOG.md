@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- Jumpy's dance is driven by the printer's **speed mode** (`spd_mag` / `spd_lvl`, now read from the
+  reports), falling back to the progress rate when the printer does not report one. Faster prints
+  beat faster and jump higher, and the strength is smoothed so one report cannot jerk the body.
+- Six dance moves — bounce, sway, wiggle, jump, spin, tiptoe — picked with speed-biased weights and
+  re-picked every few beats, so the choreography keeps changing instead of looping.
+- Each move carries its own expression (`^^` eyes, grin, tongue, star eyes, open mouth), plus
+  beat-synced blush, drifting music notes and tiptoe lifts, instead of one fixed dancing face.
+
 ## 0.5.0
 
 - **In-panel AI modelling.** 「让 AI 帮我建模」 on an idea card (and on the idea wheel) no longer

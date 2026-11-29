@@ -1792,7 +1792,33 @@ window.__ModuleLoader__.load({
         layer: typeof print.layer === 'number' ? print.layer : null,
         heat: typeof print.nozzle === 'number' ? Math.max(0, Math.min(1, print.nozzle / 250)) : 0,
         error: typeof print.error === 'number' ? print.error : 0,
+        speed: typeof print.speedMagnitude === 'number' ? print.speedMagnitude : null,
       }
+    }
+
+    var PET_MOVES = [
+      { id: 'bounce', weight: 3, arms: -0.7, lean: 0, spin: 0, face: 'grin' },
+      { id: 'sway', weight: 2, arms: -0.3, lean: 0.26, spin: 0, face: 'happy' },
+      { id: 'wiggle', weight: 2, arms: 0.2, lean: 0.12, spin: 0, face: 'tongue' },
+      { id: 'jump', weight: 2, arms: -1.35, lean: 0, spin: 0, face: 'o' },
+      { id: 'spin', weight: 1, arms: -1.0, lean: 0, spin: 1, face: 'star' },
+      { id: 'tiptoe', weight: 1, arms: -0.45, lean: -0.1, spin: 0, face: 'happy' }
+    ]
+
+    /**
+     * Pick the next dance move. Fast prints favour jumps and spins, slow ones
+     * favour swaying, so the dance keeps changing shape instead of looping.
+     */
+    function pickMove(speed) {
+      var pool = []
+      for (var index = 0; index < PET_MOVES.length; index += 1) {
+        var move = PET_MOVES[index]
+        var weight = move.weight
+        if (move.id === 'jump' || move.id === 'spin') weight = weight + speed * 3
+        if (move.id === 'sway' || move.id === 'tiptoe') weight = Math.max(1, weight + (1.2 - speed) * 3)
+        for (var copy = 0; copy < Math.round(weight); copy += 1) pool.push(move)
+      }
+      return pool[Math.floor(Math.random() * pool.length)] || PET_MOVES[0]
     }
 
     /** Which face to wear: the printer's state first, a poke overrides briefly. */
@@ -1834,37 +1860,143 @@ window.__ModuleLoader__.load({
         var reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
           && window.matchMedia('(prefers-reduced-motion: reduce)').matches
         var pointer = { x: 0, y: 0, inside: false }
-        var body = { offset: 0, velocity: 0, wobble: 0, wobbleVelocity: 0, spin: 0 }
-        var arm = { swing: 0, velocity: 0 }
+        var body = { offset: 0, velocity: 0, wobble: 0, wobbleVelocity: 0 }
+        var pose = { arm: -0.4, lean: 0, spin: 0, lift: 0 }
         var clock = 0
         var beat = 0
-        var previous = { reports: snapshot.reports, progress: snapshot.progress }
+        var previous = { reports: snapshot.reports, progress: snapshot.progress, at: null }
         var blinkAt = 1.4
         var blinking = 0
         var pokedAt = -10
+        var speed = 0.6
+        var dance = { move: PET_MOVES[0], beatsLeft: 0 }
+        var notes = []
 
-        var rgb = function (value) { return value }
+        var drawFace = function (face, cx, cy, lookX, lookY, awake, blush) {
+          context.strokeStyle = '#3a2416'
+          context.fillStyle = '#2b1a0e'
+          context.lineWidth = 2
+          context.lineCap = 'round'
+
+          // Brows: raised for surprise, angled for a squint.
+          for (var browSide = -1; browSide <= 1; browSide += 2) {
+            var lift = face === 'o' || face === 'star' ? -4 : face === 'happy' ? -2 : 0
+            context.beginPath()
+            context.moveTo(browSide * 8, -16 + lift)
+            context.lineTo(browSide * 16, -16 + lift + (face === 'happy' ? 2 : 1) * browSide)
+            context.stroke()
+          }
+
+          for (var eyeSide = -1; eyeSide <= 1; eyeSide += 2) {
+            var eyeX = eyeSide * 11
+            var eyeY = -4
+            if (!awake) {
+              context.beginPath()
+              context.moveTo(eyeX - 5, eyeY)
+              context.quadraticCurveTo(eyeX, eyeY + 3, eyeX + 5, eyeY)
+              context.stroke()
+              continue
+            }
+            if (face === 'happy' || blinking > 0) {
+              // ^ ^ eyes for a laughing face.
+              context.beginPath()
+              context.moveTo(eyeX - 6, eyeY + 2)
+              context.quadraticCurveTo(eyeX, eyeY - 5, eyeX + 6, eyeY + 2)
+              context.stroke()
+              continue
+            }
+            if (face === 'star') {
+              context.fillStyle = '#f2c14e'
+              context.beginPath()
+              for (var point = 0; point < 10; point += 1) {
+                var angle = (Math.PI / 5) * point - Math.PI / 2
+                var radius = point % 2 === 0 ? 7 : 3
+                var px = eyeX + Math.cos(angle) * radius
+                var py = eyeY + Math.sin(angle) * radius
+                if (point === 0) context.moveTo(px, py)
+                else context.lineTo(px, py)
+              }
+              context.closePath()
+              context.fill()
+              continue
+            }
+            context.beginPath()
+            context.arc(eyeX, eyeY, 8, 0, Math.PI * 2)
+            context.fillStyle = '#fffaf3'
+            context.fill()
+            context.beginPath()
+            context.arc(eyeX + lookX, eyeY + lookY, 3.6, 0, Math.PI * 2)
+            context.fillStyle = '#2b1a0e'
+            context.fill()
+          }
+
+          // Mouth.
+          context.strokeStyle = '#3a2416'
+          context.fillStyle = 'rgba(58, 36, 22, 0.78)'
+          context.lineWidth = 2
+          if (face === 'o') {
+            context.beginPath()
+            context.arc(0, 12, 8, 0, Math.PI * 2)
+            context.fill()
+          } else if (face === 'grin') {
+            context.beginPath()
+            context.arc(0, 9, 9, 0.05, Math.PI - 0.05)
+            context.stroke()
+            context.beginPath()
+            context.arc(0, 9, 6.5, 0.2, Math.PI - 0.2)
+            context.fill()
+          } else if (face === 'tongue') {
+            context.beginPath()
+            context.arc(0, 9, 7, 0.1, Math.PI - 0.1)
+            context.stroke()
+            context.beginPath()
+            context.ellipse(1, 17, 4.5, 6, 0.15, 0, Math.PI * 2)
+            context.fillStyle = 'rgba(232, 106, 120, 0.95)'
+            context.fill()
+          } else if (face === 'flat') {
+            context.beginPath()
+            context.moveTo(-6, 12)
+            context.lineTo(6, 12)
+            context.stroke()
+          } else {
+            context.beginPath()
+            context.arc(0, 9, 6, 0.2, Math.PI - 0.2)
+            context.stroke()
+          }
+
+          // Cheeks pulse with the beat.
+          context.fillStyle = 'rgba(214, 92, 60, ' + (0.22 + blush * 0.35) + ')'
+          for (var cheekSide = -1; cheekSide <= 1; cheekSide += 2) {
+            context.beginPath()
+            context.ellipse(cheekSide * 23, 8, 6.5, 4, 0, 0, Math.PI * 2)
+            context.fill()
+          }
+        }
+
 
         var draw = function () {
           var state = live.current
-          var currentMood = petMood(state, clock - pokedAt < 1.2)
+          var pokeNow = clock - pokedAt < 1.2
+          var currentMood = petMood(state, pokeNow)
           var running = currentMood === 'dance'
-          var kicking = currentMood === 'poke'
-          var happy = running || kicking || currentMood === 'cheer'
+          var happy = running || pokeNow || currentMood === 'cheer'
           var heat = state.heat
+          var face = pokeNow || currentMood === 'cheer' ? 'o'
+            : currentMood === 'dizzy' ? 'flat'
+              : running ? dance.move.face
+                : currentMood === 'sleepy' || currentMood === 'idle' ? 'sleep' : 'smile'
 
           context.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
           context.clearRect(0, 0, PET_BASE.width, PET_BASE.height)
 
           var cx = PET_BASE.width / 2
           var groundY = PET_BASE.height - 18
-          var lift = body.offset
-          var squash = Math.max(-0.24, Math.min(0.24, body.velocity * 0.045))
+          var lift = body.offset + pose.lift
+          var squash = Math.max(-0.26, Math.min(0.26, body.velocity * 0.045))
           var radiusX = 38 * (1 - squash * 0.5)
           var radiusY = 36 * (1 + squash * 0.6)
           var cy = groundY - 58 + lift
 
-          // Shadow shrinks as it leaves the ground.
           var shadow = 1 - Math.min(0.55, Math.abs(lift) / 90)
           context.beginPath()
           context.ellipse(cx, groundY + 2, 42 * shadow, 8 * shadow, 0, 0, Math.PI * 2)
@@ -1873,15 +2005,14 @@ window.__ModuleLoader__.load({
 
           context.save()
           context.translate(cx, cy)
-          context.rotate(body.wobble + body.spin)
+          context.rotate(body.wobble + pose.lean + pose.spin)
 
-          // Legs: two stubs, tucked in while airborne.
           var tuck = Math.min(10, Math.abs(lift) * 0.45)
-          var legSwing = happy ? Math.sin(clock * 12) * 4 : 0
-          context.fillStyle = '#c9742f'
-          context.strokeStyle = 'rgba(90, 48, 20, 0.35)'
-          context.lineWidth = 1.5
+          var legSwing = running ? Math.sin(clock * (6 + speed * 6)) * (3 + speed * 3) : 0
           for (var legSide = -1; legSide <= 1; legSide += 2) {
+            context.fillStyle = '#c9742f'
+            context.strokeStyle = 'rgba(90, 48, 20, 0.35)'
+            context.lineWidth = 1.5
             context.beginPath()
             context.ellipse(legSide * 15 + legSwing * legSide, radiusY - 4 - tuck, 9, 12, 0, 0, Math.PI * 2)
             context.fill()
@@ -1890,11 +2021,9 @@ window.__ModuleLoader__.load({
             context.ellipse(legSide * 15 + legSwing * legSide, radiusY + 5 - tuck, 11, 6, 0, 0, Math.PI * 2)
             context.fillStyle = '#a95c22'
             context.fill()
-            context.fillStyle = '#c9742f'
           }
 
-          // Arms: rotate out from the shoulder, swinging with the beat.
-          var armAngle = kicking ? -1.15 : happy ? -0.5 + Math.sin(clock * 10) * 0.35 : 0.25 + Math.sin(clock * 2) * 0.06
+          var armAngle = running ? pose.arm + Math.sin(clock * (5 + speed * 4)) * 0.25 : -0.35 + Math.sin(clock * 2) * 0.08
           for (var armSide = -1; armSide <= 1; armSide += 2) {
             context.save()
             context.translate(armSide * (radiusX - 4), 2)
@@ -1913,7 +2042,6 @@ window.__ModuleLoader__.load({
             context.restore()
           }
 
-          // Body.
           var gradient = context.createRadialGradient(-10, -16, 6, 0, 0, 50)
           gradient.addColorStop(0, heat > 0.55 ? '#ffc281' : '#f6b678')
           gradient.addColorStop(1, heat > 0.55 ? '#e0662b' : '#c9742f')
@@ -1930,7 +2058,6 @@ window.__ModuleLoader__.load({
           context.fillStyle = 'rgba(255, 240, 224, 0.5)'
           context.fill()
 
-          // Ears.
           context.fillStyle = '#c9742f'
           for (var earSide = -1; earSide <= 1; earSide += 2) {
             context.beginPath()
@@ -1938,7 +2065,6 @@ window.__ModuleLoader__.load({
             context.fill()
           }
 
-          // Antenna.
           context.strokeStyle = 'rgba(61, 219, 196, 0.75)'
           context.lineWidth = 2
           context.beginPath()
@@ -1947,110 +2073,29 @@ window.__ModuleLoader__.load({
           context.stroke()
           context.beginPath()
           context.arc(0, -radiusY - 16, 4.5, 0, Math.PI * 2)
-          context.fillStyle = running || kicking ? '#3ddbc4' : 'rgba(61, 219, 196, 0.45)'
-          context.shadowColor = 'rgba(61, 219, 196, ' + (running || kicking ? 0.75 : 0.25) + ')'
-          context.shadowBlur = running || kicking ? 14 : 6
+          context.fillStyle = happy ? '#3ddbc4' : 'rgba(61, 219, 196, 0.45)'
+          context.shadowColor = 'rgba(61, 219, 196, ' + (happy ? 0.8 : 0.25) + ')'
+          context.shadowBlur = happy ? 14 : 6
           context.fill()
           context.shadowBlur = 0
 
-          // Face.
           var lookX = pointer.inside ? Math.max(-3, Math.min(3, pointer.x * 4)) : 0
           var lookY = pointer.inside ? Math.max(-2, Math.min(2, pointer.y * 3)) : 0
-          var asleep = currentMood === 'idle' || currentMood === 'sleepy'
-          var dizzy = currentMood === 'dizzy'
-
-          // Brows: angled by mood.
-          context.strokeStyle = '#5a3014'
-          context.lineWidth = 2
-          context.lineCap = 'round'
-          for (var browSide = -1; browSide <= 1; browSide += 2) {
-            var browY = -16 + (kicking ? -3 : currentMood === 'cheer' ? -2 : 0)
-            context.beginPath()
-            context.moveTo(browSide * 8, browY)
-            context.lineTo(browSide * 16, browY + (dizzy ? -3 : kicking ? -1 : 1) * browSide)
-            context.stroke()
-          }
-
-          for (var eyeSide = -1; eyeSide <= 1; eyeSide += 2) {
-            var eyeX = eyeSide * 11
-            var eyeY = -4
-            if (dizzy) {
-              context.strokeStyle = '#2b1a0e'
-              context.lineWidth = 2
-              context.beginPath()
-              context.moveTo(eyeX - 5, eyeY - 5)
-              context.lineTo(eyeX + 5, eyeY + 5)
-              context.moveTo(eyeX + 5, eyeY - 5)
-              context.lineTo(eyeX - 5, eyeY + 5)
-              context.stroke()
-              continue
-            }
-            if (blinking > 0 || asleep) {
-              context.strokeStyle = '#3a2416'
-              context.lineWidth = 2
-              context.beginPath()
-              context.moveTo(eyeX - 5, eyeY)
-              context.quadraticCurveTo(eyeX, eyeY + 3, eyeX + 5, eyeY)
-              context.stroke()
-              continue
-            }
-            context.beginPath()
-            context.arc(eyeX, eyeY, 9 > radiusX * 0.3 ? radiusX * 0.28 : 8, 0, Math.PI * 2)
-            context.fillStyle = '#fffaf3'
-            context.fill()
-            context.beginPath()
-            context.arc(eyeX + lookX, eyeY + lookY, 3.6, 0, Math.PI * 2)
-            context.fillStyle = '#2b1a0e'
-            context.fill()
-          }
-
-          // Mouth: the loudest expression of the lot.
-          context.strokeStyle = '#3a2416'
-          context.lineWidth = 2
-          context.beginPath()
-          if (kicking || currentMood === 'cheer') {
-            context.arc(0, 12, 8, 0, Math.PI * 2)
-            context.fillStyle = 'rgba(58, 36, 22, 0.8)'
-            context.fill()
-            context.beginPath()
-            context.ellipse(0, 15, 4.5, 3, 0, 0, Math.PI * 2)
-            context.fillStyle = 'rgba(232, 106, 120, 0.9)'
-            context.fill()
-          } else if (running) {
-            context.arc(0, 10, 6, 0, Math.PI * 2)
-            context.fillStyle = 'rgba(58, 36, 22, 0.75)'
-            context.fill()
-          } else if (currentMood === 'sleepy') {
-            context.arc(0, 13, 4, 0.3, Math.PI - 0.3)
-            context.stroke()
-          } else if (asleep) {
-            context.arc(0, 10, 7, 0.25, Math.PI - 0.25)
-            context.stroke()
-          } else {
-            context.arc(0, 9, 6, 0.15, Math.PI - 0.15)
-            context.stroke()
-          }
-
-          // Cheeks.
-          context.fillStyle = 'rgba(214, 92, 60, 0.35)'
-          for (var cheekSide = -1; cheekSide <= 1; cheekSide += 2) {
-            context.beginPath()
-            context.ellipse(cheekSide * 23, 8, 6.5, 4, 0, 0, Math.PI * 2)
-            context.fill()
-          }
+          var blush = running ? Math.abs(Math.sin(beat * Math.PI)) : 0
+          drawFace(face === 'sleep' ? 'flat' : face, 0, 0, lookX, lookY, face !== 'sleep', blush)
           context.restore()
 
-          // Emotes around the head.
-          if (dizzy) {
+          // Emotes.
+          if (currentMood === 'dizzy') {
             context.fillStyle = 'rgba(212, 167, 44, 0.9)'
             context.font = '600 14px ui-monospace, monospace'
             context.fillText('!', cx + 40, cy - 40)
-          } else if (running || kicking) {
+          } else if (happy) {
             for (var spark = 0; spark < 4; spark += 1) {
               var angle = clock * (1.3 + spark * 0.45) + spark * 1.9
-              var radius = 56 + spark * 8
-              var sx = cx + Math.cos(angle) * radius
-              var sy = cy + Math.sin(angle * 1.25) * (radius * 0.6)
+              var distance = 56 + spark * 8
+              var sx = cx + Math.cos(angle) * distance
+              var sy = cy + Math.sin(angle * 1.25) * (distance * 0.6)
               var flicker = 0.35 + 0.65 * Math.abs(Math.sin(clock * 3 + spark))
               context.fillStyle = 'rgba(61, 219, 196, ' + (0.55 * flicker) + ')'
               context.beginPath()
@@ -2065,35 +2110,79 @@ window.__ModuleLoader__.load({
               context.fillText('z', cx + 42 + z * 7, zy)
             }
           }
+
+          // Music notes drift up while it dances, more of them when it is fast.
+          if (running) {
+            if (notes.length === 0) {
+              for (var n = 0; n < 3; n += 1) notes.push({ x: (Math.random() - 0.5) * 90, y: Math.random() * 40, life: Math.random() })
+            }
+            for (var index = 0; index < notes.length; index += 1) {
+              var note = notes[index]
+              note.life += 0.006 + speed * 0.004
+              if (note.life > 1) { note.life = 0; note.x = (Math.random() - 0.5) * 90; note.y = 0 }
+              var liftNote = note.life * 60
+              context.fillStyle = 'rgba(61, 219, 196, ' + (1 - note.life) * 0.75 + ')'
+              context.font = '600 ' + Math.round(10 + speed * 4) + 'px ui-monospace, monospace'
+              context.fillText(index % 2 === 0 ? '♪' : '♫', cx + note.x, cy - 46 - liftNote)
+            }
+          }
         }
 
         var frame = function (now) {
           var delta = Math.min(0.05, (now - clock * 1000) / 1000 || 0.016)
           clock = now / 1000
           var state = live.current
-          var currentMood = petMood(state, clock - pokedAt < 1.2)
+          var pokeNow = clock - pokedAt < 1.2
+          var currentMood = petMood(state, pokeNow)
           var running = currentMood === 'dance'
-          var target = running ? 0.62 : state.state === 'pause' ? 0.14 : 0.06
+
+          // Speed: the printer's own speed mode when it reports one, else how fast
+          // progress is moving. Smoothed so a single report cannot jerk the dance.
+          var rawSpeed = 0.6
+          if (typeof state.speed === 'number') rawSpeed = Math.max(0.45, Math.min(1.7, state.speed / 100))
+          if (state.progress !== null && previous.progress !== null && state.reports !== previous.reports) {
+            var gained = Math.max(0, state.progress - previous.progress)
+            rawSpeed = Math.max(rawSpeed, Math.min(1.7, 0.6 + gained * 0.25))
+          }
+          speed += (rawSpeed - speed) * Math.min(1, delta * 1.6)
 
           if (state.reports !== previous.reports) {
-            var gained = state.progress !== null && previous.progress !== null ? state.progress - previous.progress : 0
-            var kick = 26 + Math.max(0, Math.min(30, gained * 6))
+            var kick = 22 + speed * 26
             body.velocity -= running ? kick : 8
-            body.wobbleVelocity += (Math.random() - 0.5) * (running ? 0.08 : 0.02)
+            body.wobbleVelocity += (Math.random() - 0.5) * (running ? 0.1 : 0.02)
             previous.reports = state.reports
             previous.progress = state.progress
           }
 
-          if (running || currentMood === 'cheer') {
-            beat += delta * (2.4 + target * 2)
+          if (running) {
+            var beatsPerSecond = 1.3 + speed * 2.2
+            beat += delta * beatsPerSecond
             if (beat >= 1) {
               beat -= 1
-              body.velocity -= 9 + target * 10
-              body.wobbleVelocity += (Math.random() - 0.5) * 0.06
-              arm.velocity -= 2
+              dance.beatsLeft -= 1
+              if (dance.beatsLeft <= 0) {
+                dance.move = pickMove(speed)
+                dance.beatsLeft = 3 + Math.floor(Math.random() * 5)
+              }
+              body.velocity -= 8 + speed * 16 + (dance.move.id === 'jump' ? 22 : 0)
+              body.wobbleVelocity += (Math.random() - 0.5) * 0.08
+              pose.arm = dance.move.arms
             }
+            // Move-specific body language.
+            var moveId = dance.move.id
+            var swing = Math.sin(beat * Math.PI)
+            if (moveId === 'sway') pose.lean += (swing * 0.22 - pose.lean) * Math.min(1, delta * 8)
+            else if (moveId === 'wiggle') pose.lean += (Math.sin(beat * Math.PI * 4) * 0.12 - pose.lean) * Math.min(1, delta * 12)
+            else pose.lean += (0 - pose.lean) * Math.min(1, delta * 8)
+            if (moveId === 'spin') pose.spin += delta * (2.6 + speed * 2)
+            else pose.spin += (0 - pose.spin) * Math.min(1, delta * 6)
+            pose.lift = moveId === 'tiptoe' ? 6 + swing * 3 : moveId === 'jump' ? Math.abs(swing) * 10 : 0
           } else {
             beat += delta * 0.4
+            pose.arm += (-0.35 - pose.arm) * Math.min(1, delta * 4)
+            pose.lean += (0 - pose.lean) * Math.min(1, delta * 6)
+            pose.spin += (0 - pose.spin) * Math.min(1, delta * 6)
+            pose.lift += (0 - pose.lift) * Math.min(1, delta * 6)
           }
 
           var stiffness = 46
@@ -2102,30 +2191,26 @@ window.__ModuleLoader__.load({
           body.offset += body.velocity * delta
           body.wobbleVelocity += (-stiffness * body.wobble - damping * body.wobbleVelocity) * delta
           body.wobble += body.wobbleVelocity * delta
-          arm.velocity += (-stiffness * arm.swing - damping * arm.velocity) * delta
-          arm.swing += arm.velocity * delta
 
-          if (running) {
-            if (clock > blinkAt) { blinking = 0.14; blinkAt = clock + 2.6 + Math.random() * 3 }
+          if (running || currentMood === 'cheer') {
+            var blinkGap = 2.4 - speed * 0.9
+            if (clock > blinkAt) { blinking = 0.12; blinkAt = clock + Math.max(1.1, blinkGap + Math.random() * 2) }
             if (blinking > 0) blinking -= delta
           }
-          body.spin = currentMood === 'cheer' ? Math.sin(clock * 3) * 0.12 : body.spin * 0.9
 
           draw()
           frameHandle = requestAnimationFrame(frame)
         }
 
         var frameHandle = 0
-        var staticDraw = function () {
-          // One frame for reduced motion, and for environments without rAF.
+        if (reduced || typeof requestAnimationFrame !== 'function') {
           var isRunning = petMood(live.current, false) === 'dance'
           body.velocity = isRunning ? 12 : 0
           body.offset = isRunning ? 6 : 0
+          pose.arm = isRunning ? -0.7 : -0.35
+          dance.beatsLeft = 4
           clock = 0.8
           draw()
-        }
-        if (reduced || typeof requestAnimationFrame !== 'function') {
-          staticDraw()
         } else {
           frameHandle = requestAnimationFrame(frame)
         }
@@ -2153,18 +2238,24 @@ window.__ModuleLoader__.load({
         pokeTimer.current = setTimeout(function () { setPoking(false) }, 1200)
       }
 
+      var caption = mood === 'dance' ? 'dancing'
+        : mood === 'sleepy' ? 'paused'
+          : mood === 'cheer' ? 'done'
+            : mood === 'dizzy' ? 'dizzy'
+              : 'idle'
+
       return h('div', { className: 'mh-petCard', 'data-big': props.size === 'large' ? 'true' : 'false' },
         h('canvas', {
           ref: canvasRef,
           className: 'mh-pet',
           'data-testid': 'magic-pet',
           role: 'img',
-          'aria-label': T('pet.name') + ' · ' + T('pet.' + (mood === 'poke' ? 'dance' : mood === 'cheer' ? 'done' : mood)),
+          'aria-label': T('pet.name') + ' · ' + T('pet.' + caption),
           onClick: poke
         }),
         h('div', { className: 'mh-petMeta' },
           h('span', { className: 'mh-petName' }, T('pet.name')),
-          h('span', { className: 'mh-kicker' }, T('pet.' + (mood === 'dance' ? 'dancing' : mood === 'sleepy' ? 'paused' : mood === 'cheer' ? 'done' : 'idle')))),
+          h('span', { className: 'mh-kicker' }, T('pet.' + caption))),
         h('button', {
           type: 'button',
           className: 'mh-petSize',
