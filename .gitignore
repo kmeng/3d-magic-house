@@ -7,3 +7,6 @@ node_modules/
 .DS_Store
 *.log
 npm-debug.log*
+
+# Exported STL files and preview images (generated, not source)
+exports/

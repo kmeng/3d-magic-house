@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import { compileGeometry } from '../lib/geometry.js'
 
 const pluginDir = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url))
 const file = join(pluginDir, 'client.js')
@@ -206,10 +207,11 @@ const printerView = {
 const fakeFetch = async (url, init) => {
   const method = init && init.method ? init.method : 'GET'
   calls.push([url, method])
-  if (method === 'POST') posts.push(JSON.parse(init.body))
+  if (method === 'POST' && !url.endsWith('/geometry')) posts.push(JSON.parse(init.body))
   if (offline) return { ok: false, status: 404, text: async () => 'not found' }
   let body
-  if (url.includes('/design')) body = {
+  if (url.endsWith('/geometry')) body = await compileGeometry(JSON.parse(init.body).parts)
+  else if (url.includes('/design')) body = {
     spec: {
       name: '抖动小灯罩',
       tagline: '底座 + 灯身 + 顶盖',
@@ -247,7 +249,7 @@ const sandbox = {
     body: { appendChild() {}, removeChild() {} },
     createElement: () => ({
       href: '', download: '',
-      click() { this.blobSize = sandbox.__lastBlob ? sandbox.__lastBlob.size : undefined; downloads.push(this) },
+      click() { this.blob = sandbox.__lastBlob; this.blobSize = this.blob?.size; downloads.push(this) },
       remove() {},
     }),
   },
@@ -483,13 +485,24 @@ if (posts.at(-1).state.projects.find(project => project.spec).spec.material !== 
 
 // Export: the STL must be a well-formed binary mesh.
 const download = buttons('下载 STL')[0]
-if (!download) throw new Error('no STL download button')
+if (!download || download.props.disabled) throw new Error('no validated STL download button')
 download.props.onClick()
 const stlFile = downloads[0]
 if (!stlFile || !/\.stl$/.test(stlFile.download)) throw new Error('the STL download never started')
 const stlSize = stlFile.blobSize
 if (stlSize === undefined || (stlSize - 84) % 50 !== 0 || stlSize < 500) throw new Error('the STL byte length is wrong: ' + stlSize)
-console.log('PASS ideas: the AI models in place, recolours, switches material and exports a valid STL (', stlSize, 'bytes )')
+const stl = new DataView(stlFile.blob.parts[0])
+if (84 + 50 * stl.getUint32(80, true) !== stlSize) throw new Error('the STL header has the wrong facet count')
+const edges = new Map()
+for (let offset = 84; offset < stlSize; offset += 50) {
+  const vertices = [0, 1, 2].map(i => [0, 1, 2].map(axis => stl.getFloat32(offset + 12 + 12 * i + 4 * axis, true)).join(','))
+  for (let i = 0; i < 3; i += 1) {
+    const key = [vertices[i], vertices[(i + 1) % 3]].sort().join('|')
+    edges.set(key, (edges.get(key) ?? 0) + 1)
+  }
+}
+if ([...edges.values()].some(count => count !== 2)) throw new Error('the exported STL surface is not closed')
+console.log('PASS ideas: the AI models in place, recolours, switches material and exports a closed STL')
 
 // "Another take" must work on a stored model, and must reuse its project.
 const projectsBefore = posts.at(-1).state.projects.length

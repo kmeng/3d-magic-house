@@ -7,17 +7,19 @@
  *   GET  /api/magic-house/state   → the saved board (projects, stars, checklist)
  *   GET  /api/magic-house/ideas   → the shipped idea cards and spin words
  *   POST /api/magic-house/state   → replace the board with a validated body
+ *   POST /api/magic-house/geometry → compile a printable solid for preview and STL
  *
  * The board is one small JSON file next to this package (`data/state.json`), so
  * it survives a restart and stays readable without the panel.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createPrinterLink } from './lib/printer-link.js'
 import { designFor, normalizeSpec } from './lib/design.js'
+import { compileGeometry, GeometryError } from './lib/geometry.js'
 
 export const name = 'magic-house'
 
@@ -26,6 +28,7 @@ const ROUTES = {
   ideas: '/api/magic-house/ideas',
   printer: '/api/magic-house/printer',
   design: '/api/magic-house/design',
+  geometry: '/api/magic-house/geometry',
 }
 
 const STATE_FILE = fileURLToPath(new URL('./data/state.json', import.meta.url))
@@ -100,6 +103,7 @@ export function normalizeState(input) {
     if (seen.has(id)) continue
     seen.add(id)
     const status = STATUSES.includes(raw.status) ? raw.status : 'idea'
+    const spec = normalizeSpec(raw.spec)
     projects.push({
       id,
       title: string(raw.title, 120) || '未命名作品',
@@ -107,7 +111,8 @@ export function normalizeState(input) {
       note: string(raw.note, 400),
       size: normalizeSize(raw.size),
       ideaId: string(raw.ideaId, 64) || null,
-      spec: normalizeSpec(raw.spec) === null ? null : normalizeSpec(raw.spec),
+      spec,
+      specSource: spec && raw.specSource === 'model' ? 'model' : null,
       status,
       createdAt: string(raw.createdAt, 40) || new Date().toISOString(),
       doneAt: string(raw.doneAt, 40) || null,
@@ -143,9 +148,14 @@ async function readState() {
 async function writeState(state) {
   const next = { ...normalizeState(state), updatedAt: new Date().toISOString() }
   await mkdir(dirname(STATE_FILE), { recursive: true })
-  const temp = `${STATE_FILE}.${process.pid}.tmp`
-  await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
-  await rename(temp, STATE_FILE)
+  const temp = `${STATE_FILE}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temp, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+    await rename(temp, STATE_FILE)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {})
+    throw error
+  }
   return next
 }
 
@@ -254,6 +264,15 @@ function registerRoutes(ctx, link) {
         return failure(error)
       }
     })
+    route(ROUTES.geometry, ['POST'], async (request) => {
+      try {
+        const body = await readJson(request)
+        return json(await compileGeometry(body?.parts))
+      } catch (error) {
+        if (error instanceof GeometryError) return json({ error: { code: error.code, message: error.message } }, 422)
+        return failure(error)
+      }
+    })
     route(ROUTES.printer, ['GET', 'POST'], async (request) => {
       if (request.method !== 'POST') return json(link.status())
       try {
@@ -292,6 +311,7 @@ function createTool(ctx, link) {
       '家里拓竹 P2S 打印机的「3D造梦工场」清单：孩子正在准备的打印作品、它们处在哪个阶段、正在做哪一件、完成作品攒下的星星。',
       '孩子问「接下来做什么」时先用 action="ideas" 读内置灵感卡；',
       '孩子说「帮我记下这个」「这个做完了」时用 add / status / remove 改同一份清单，左侧「3D造梦工场」面板会跟着变。',
+      'action="design" 根据标题和描述生成并校验参数化实体；',
       'action="printer" 读打印机的实时状态（进度、剩余时间、温度、当前作品）；它需要先在面板里填过一次地址和访问码。',
       '打印机地址和访问码只能在面板里填，不要通过这个工具传。',
       '清单和打印机身份都只在本机；这个工具读状态，但从不下达打印指令。',
@@ -303,7 +323,7 @@ function createTool(ctx, link) {
         action: {
           type: 'string',
           enum: ACTIONS,
-          description: 'read=读清单（默认）；ideas=读 10 张灵感卡；printer=读打印机实时状态（进度、剩余时间、喷嘴/热床温度、当前作品）；add=加一个作品；status=改阶段；remove=移除作品。',
+          description: 'read=读清单（默认）；ideas=读 10 张灵感卡；printer=读打印机实时状态（进度、剩余时间、喷嘴/热床温度、当前作品）；add=加一个作品；status=改阶段；remove=移除作品；design=生成并校验 3D 设计。',
         },
         title: {
           type: 'string',
@@ -364,7 +384,7 @@ function createTool(ctx, link) {
             `材料：${answer.spec.material}`,
             '零件：',
             ...answer.spec.parts.map((part, index) => (
-              `  ${index + 1}. ${part.shape} ${part.w}×${part.d}×${part.h} mm @ (${part.x}, ${part.y}, ${part.z}) ${part.color}`
+              `  ${index + 1}. ${part.operation === 'subtract' ? '挖去 ' : ''}${part.shape} ${part.w}×${part.d}×${part.h} mm @ (${part.x}, ${part.y}, ${part.z}) ${part.color}`
             )),
           ].filter(line => line !== '')
           return lines.join('\n')

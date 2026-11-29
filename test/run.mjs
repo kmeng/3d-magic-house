@@ -11,6 +11,7 @@ const suite = [
   { file: 'mqtt.test.mjs', label: 'MQTT transport' },
   { file: 'link.test.mjs', label: 'printer link' },
   { file: 'design.test.mjs', label: 'design generator' },
+  { file: 'geometry.test.mjs', label: 'solid geometry' },
   { file: 'render.test.mjs', label: 'panel render' },
   { file: 'render.test.mjs', label: 'panel render (routes down)', env: { P2S_404: '1' } },
 ]

@@ -26,8 +26,8 @@ if (spec.material !== 'PETG') throw new Error('material was not upper-cased')
 if (spec.parts.length !== 3) throw new Error('invalid entries must be dropped, got ' + spec.parts.length)
 const sixParts = normalizeSpec({ parts: Array.from({ length: 6 }, () => ({ shape: 'box', w: 20, d: 20, h: 20 })) })
 if (sixParts.parts.length !== 4) throw new Error('a spec must cap at 4 parts, got ' + sixParts.parts.length)
-if (spec.parts[0].w > 240) throw new Error('oversized width was not clamped: ' + spec.parts[0].w)
-if (spec.parts[0].z > 220) throw new Error('z was not clamped: ' + spec.parts[0].z)
+if (spec.parts[0].w > 256) throw new Error('oversized width was not clamped: ' + spec.parts[0].w)
+if (spec.parts[0].z + spec.parts[0].h > 256) throw new Error('z was not clamped: ' + spec.parts[0].z)
 if (spec.parts[0].x + spec.parts[0].w / 2 > 128.001) throw new Error('part leaves the build volume on x')
 if (spec.parts[0].color !== '#E07B39') throw new Error('a bad colour must fall back to the palette')
 if (spec.parts[1].shape !== 'box') throw new Error('an unknown shape must fall back to box')
@@ -57,14 +57,14 @@ console.log('PASS idea and size hints')
 const noModel = { get: () => null }
 const local = await designFor(noModel, { idea: { title: '夜光灯罩', tag: '罩在小灯串上' }, size: { shape: 'cylinder', w: 70, d: 70, h: 90 } })
 if (local.source !== 'local') throw new Error('without a model the source must be local')
-if (!local.spec || local.spec.parts.length < 2) throw new Error('the local composer produced nothing')
-if (!local.spec.parts.some(part => part.shape === 'cylinder')) throw new Error('a lamp should be built from cylinders')
+if (!local.spec || local.spec.parts.length < 1) throw new Error('the local composer produced nothing')
+if (!local.spec.parts.some(part => part.shape === 'lamp')) throw new Error('a lamp should be built from cylinders')
 if (local.spec.material !== 'PLA') throw new Error('the local composer should default to PLA')
 console.log('PASS local fallback (lamp idea → cylinders, PLA)')
 
 const localKeychain = await designFor(noModel, { idea: { title: '名字钥匙扣', tag: '挂在书包上' } })
-if (!localKeychain.spec.parts.some(part => part.shape === 'ring')) throw new Error('a keychain should get a ring')
-console.log('PASS local fallback picks a different shape for a keychain')
+if (!localKeychain.spec.parts.some(part => part.shape === 'keychain')) throw new Error('a keychain should have a through-hole cut')
+console.log('PASS local fallback builds a cut for a keychain')
 
 // ── with a model: the answer is parsed ───────────────────────────────────
 function fakeHost(answer) {
@@ -85,12 +85,12 @@ function fakeHost(answer) {
   }
 }
 
-const modelled = await designFor(fakeHost('```json\n{"name":"AI 小灯","material":"PETG","parts":[{"shape":"cone","w":40,"d":40,"h":30}]}\n```'), {
+const modelled = await designFor(fakeHost('```json\n{"name":"AI 小灯","material":"PETG","template":"shade","parameters":{"width":40,"height":30}}\n```'), {
   idea: { title: '灯罩' },
 })
 if (modelled.source !== 'model') throw new Error('a working model must be reported as such')
 if (modelled.model !== 'fake/demo') throw new Error('the model route was not reported')
-if (modelled.spec.name !== 'AI 小灯' || modelled.spec.parts[0].shape !== 'cone') throw new Error('the model answer was not used')
+if (modelled.spec.name !== 'AI 小灯' || modelled.spec.parts[1].operation !== 'subtract') throw new Error('the model answer was not used')
 console.log('PASS model path (streamed JSON, model route reported)')
 
 // ── a broken model answer falls back without throwing ─────────────────────
@@ -98,6 +98,14 @@ const brokenAnswer = await designFor(fakeHost('我不太确定你想要什么'),
 if (brokenAnswer.source !== 'local') throw new Error('an unusable answer must fall back to local')
 if (!brokenAnswer.error) throw new Error('the fallback should explain itself')
 console.log('PASS a garbled answer falls back to the local composer')
+
+const floating = await designFor(fakeHost('{"parts":[{"shape":"box","w":20,"d":20,"h":20,"z":10}]}'), {
+  idea: { title: '样例方块' },
+})
+if (floating.source !== 'local' || !floating.error.includes('no-flat-base')) {
+  throw new Error('a parseable but floating model must fall back with the geometry error')
+}
+console.log('PASS a parseable but floating model is rejected before saving')
 
 // ── a stream that throws ──────────────────────────────────────────────────
 const throwing = {
@@ -160,7 +168,7 @@ function budgetedHost() {
 }
 
 const budgeted = budgetedHost()
-const rescued = await designFor(budgeted, { idea: { title: '齿轮陀螺' } })
+const rescued = await designFor(budgeted, { idea: { title: '小圆锥' } })
 if (budgeted.calls.length !== 2) throw new Error('a max-tokens answer with no text must be retried once, got ' + budgeted.calls.length)
 if (rescued.source !== 'model') throw new Error('the retry should have produced a model spec')
 if (rescued.spec.name !== '第二次') throw new Error('the retry answer was not used')

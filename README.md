@@ -25,13 +25,11 @@ There is no accelerometer involved — macOS exposes none to a browser page — 
 
 Pressing **让 AI 帮我建模** on an idea card (or the idea wheel) no longer leaves the panel. It creates the project, opens **Design** and asks the host to model the idea:
 
-- The host asks the configured model for a **parametric spec** (1–4 primitives, positions, colours, material) with a strict JSON contract, validates and clamps it into the build volume, and falls back to a local composer when no model route is available or the answer is unusable. The result carries a badge saying which path ran.
-- The call uses the model's **least reasoning effort**: a chat-tuned high effort spends the whole output budget thinking and returns no text at all, which would silently degrade every model into the local composer. A `max-tokens` answer with no visible text is retried once with a much larger cap.
-![The AI result](docs/ai.png)
+- The host accepts bounded JSON parameters or up to four constructive solid geometry operations. Keychains, cups, and shades use fixed templates that calculate hole placement, wall thickness, and floor thickness. A failed model response falls back to a local template or an editable base shape, with its source shown in the panel.
+- The geometry engine evaluates union and subtraction, then checks for a single closed solid seated on the bed and inside the 256 mm build volume. The preview and binary STL use the same evaluated surface. If an older design fails validation, it remains available to regenerate.
+- Colours and material stay with the project. Binary STL carries the geometry. Both AI designs and manually sized shapes can be exported for slicing in Bambu Studio.
 
-The parts assemble in front of you: each part grows in while a scan plane climbs the build chamber.
-- Pick a part, then pick its **colour** from the palette; pick the **material** (PLA / PETG / TPU / ABS).
-- **Download STL** writes a real binary STL of exactly those parts — drag it into Bambu Studio, choose the filament, slice and print. The model, its colours and material are stored on the project.
+![The AI result](docs/ai.png)
 
 ## Five pages, one job each
 
@@ -51,13 +49,13 @@ Anything in step 1 or 2 can be handed to a conversation with one click: the prom
 
 ## Install
 
-The plugin is a plain directory — no build step, no dependencies.
+The plugin needs no build step. Before adding a source checkout, run `npm ci` from its root to install the host-side Manifold geometry engine.
 
 **From the app:** Plugins → **Add plugin** → pick this directory. The entry appears in the left sidebar as **Dream foundry / 3D造梦工场**.
 
 **From npm:** the same package is published as [`dsh-3d-magic-house`](https://www.npmjs.com/package/dsh-3d-magic-house) — add that package name the same way.
 
-Nothing else is required: the bundle declares no dependencies and has no build step. A saved printer configuration reconnects on the next start.
+A saved printer configuration reconnects on the next start.
 
 ## Connect the printer (LAN only)
 
@@ -96,6 +94,9 @@ So a child can ask "打到哪了" (how far along is it) or say "帮我把今天�
 
 ```
 index.js              host: same-origin routes + the magic_house tool + JSON storage
+lib/design.js         AI generation, plan validation and fallback
+lib/design-templates.js  functional templates and dimensional constraints
+lib/geometry.js       solid boolean operations, validation and mesh evaluation
 lib/mqtt-lite.js      dependency-free MQTT 3.1.1 client (TLS, subscribe, keepalive, reconnect)
 lib/printer-link.js   printer config, connection lifecycle, report merging
 client.js             sidebar entry + five pages + the 3D renderer (plain JS, only `react`)
@@ -115,7 +116,7 @@ headless browser; the data in them is a fixture, not a live printer.
 npm test
 ```
 
-Four suites, no dependencies: an MQTT client driven against a local TLS "printer" it starts itself (handshake, subscribe, chunked reports, a rejected access code, an unreachable socket), the printer link (config validation, delta merging, payload splitting, credentials at `0600`, reload), and the panel rendered under a small React shim in both a healthy and a route-down world. The 3D scene is asserted through a recording canvas: it must paint faces, recompute volume, and flag an oversized design.
+The checks cover MQTT, printer connection, model responses and fallbacks, solid geometry, and the panel. Geometry tests cover closed spheres, ring dimensions, unions, through-holes, and the cup cavity and floor. The panel checks the exported STL for open edges. Sample keychain, cup, and shade models have also been sliced offline with a 0.4 mm nozzle and 0.2 mm layers.
 
 The suite simulates the printer so it runs anywhere. Separately, the transport and the link have been run against a real P2S in LAN-only mode and read live progress, layer counts, nozzle/bed temperatures and the job name — so the protocol fields below are not guesses.
 

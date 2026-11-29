@@ -142,6 +142,16 @@ window.__ModuleLoader__.load({
       'shape.sphere': '球',
       'shape.cone': '圆锥',
       'shape.ring': '圆环',
+      'shape.keychain': '姓名牌',
+      'shape.magnet': '表情冰箱贴',
+      'shape.pot': '排水花盆',
+      'shape.turtle-bank': '乌龟存钱罐',
+      'shape.maze': '滚珠迷宫',
+      'shape.spinner': '齿轮陀螺',
+      'shape.dragon': '关节龙',
+      'shape.stamp': '镜像印章',
+      'shape.pencil-castle': '城堡笔筒',
+      'shape.lamp': '小屋灯罩',
       'flowHeading': '做一件作品的五步',
       'flow1': '找灵感',
       'flow2': '量尺寸',
@@ -236,6 +246,9 @@ window.__ModuleLoader__.load({
       'aiMaterial': '材料',
       'aiMaterialNote': '家里没有这种材料就选 PLA，最常用也最好打。',
       'aiDownload': '下载 STL（直接拿去切片）',
+      'meshUnavailable': '无法导出此几何体。请重新建模或调整尺寸。',
+      'meshLoading': '正在校验几何体…',
+      'partCut': '挖空',
       'aiSave': '把这版存进清单',
       'aiSaved': '已经存进清单',
       'aiPrintHint': '下载后拖进 Bambu Studio，选好材料和颜色→切片→打印。',
@@ -366,6 +379,16 @@ window.__ModuleLoader__.load({
       'shape.sphere': 'Sphere',
       'shape.cone': 'Cone',
       'shape.ring': 'Ring',
+      'shape.keychain': 'keychain',
+      'shape.magnet': 'magnet',
+      'shape.pot': 'pot',
+      'shape.turtle-bank': 'turtle-bank',
+      'shape.maze': 'maze',
+      'shape.spinner': 'spinner',
+      'shape.dragon': 'dragon',
+      'shape.stamp': 'stamp',
+      'shape.pencil-castle': 'pencil-castle',
+      'shape.lamp': 'lamp',
       'flowHeading': 'Five steps to a finished print',
       'flow1': 'Ideas',
       'flow2': 'Sizing',
@@ -460,6 +483,9 @@ window.__ModuleLoader__.load({
       'aiMaterial': 'Material',
       'aiMaterialNote': 'If you do not have the material, pick PLA: the most common and the easiest to print.',
       'aiDownload': 'Download STL (slice it)',
+      'meshUnavailable': 'This solid could not be exported. Generate it again or adjust the dimensions.',
+      'meshLoading': 'Validating geometry…',
+      'partCut': 'Cut',
       'aiSave': 'Keep this version',
       'aiSaved': 'Saved to the board',
       'aiPrintHint': 'Drag the STL into Bambu Studio, pick material and colour, slice, print.',
@@ -578,15 +604,15 @@ window.__ModuleLoader__.load({
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ state: next })
           }).then(readJson).then(function (body) {
-            if (body && body.state) adopt(body.state)
+            if (body && body.state && stateRef.current === next) adopt(body.state)
             setStatus('ready')
             setProblem('')
           })
         }).catch(function () {
           setStatus('error')
           setProblem(T('savedFailed'))
-          // Show the Host's copy again instead of leaving an unsaved local edit on screen.
-          void load()
+          // Keep newer local edits while their queued save is still pending.
+          if (stateRef.current === next) void load()
         })
         return queue.current
       }
@@ -617,6 +643,40 @@ window.__ModuleLoader__.load({
     // ── printer link ───────────────────────────────────────────────────────
     var PRINTER_API = '/api/magic-house/printer'
     var DESIGN_API = '/api/magic-house/design'
+    var GEOMETRY_API = '/api/magic-house/geometry'
+
+    function useGeometry(parts) {
+      var key = parts === null ? null : JSON.stringify({ parts: parts.map(function (part) {
+        return { shape: part.shape, label: part.label, operation: part.operation, w: part.w, d: part.d, h: part.h,
+          x: part.x, y: part.y, z: part.z }
+      }) })
+      var [result, setResult] = useState(null)
+      useEffect(function () {
+        if (key === null) return
+        var current = true
+        var controller = typeof AbortController === 'function' ? new AbortController() : null
+        fetch(GEOMETRY_API, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json' },
+          body: key,
+          signal: controller ? controller.signal : undefined
+        }).then(readJson).then(function (mesh) {
+          if (!Array.isArray(mesh.vertices) || !Array.isArray(mesh.indices) || !mesh.indices.length
+            || !Array.isArray(mesh.surfaces) || !mesh.bounds || typeof mesh.volume !== 'number') {
+            throw new Error('invalid-mesh')
+          }
+          if (current) setResult({ key: key, mesh: mesh, error: false })
+        }).catch(function () {
+          if (current) setResult({ key: key, mesh: null, error: true })
+        })
+        return function () {
+          current = false
+          if (controller) controller.abort()
+        }
+      }, [key])
+      return key !== null && result && result.key === key ? result : { mesh: null, error: false }
+    }
     var PALETTE = ['#E07B39', '#F2C14E', '#4FB06D', '#3DDBC4', '#4D6BFE', '#B57BFF', '#FF6F91', '#E8EAED']
     var MATERIALS = ['PLA', 'PETG', 'TPU', 'ABS']
 
@@ -1107,39 +1167,30 @@ window.__ModuleLoader__.load({
           faces.push([rings[r][c], rings[r][d], rings[r + 1][d], rings[r + 1][c]])
         }
       }
+      var south = [0, 0, 0]
+      var north = [0, 0, 2 * rz]
+      for (var k = 0; k < lon; k += 1) {
+        var next = (k + 1) % lon
+        faces.push([north, rings[0][k], rings[0][next]])
+        faces.push([south, rings[rings.length - 1][next], rings[rings.length - 1][k]])
+      }
       return faces
     }
 
-    function ringParams(rx, ry) {
-      var outer = Math.min(rx, ry)
-      var tube = Math.max(2, outer / 2.8)
-      return { tube: tube, major: Math.max(tube * 1.25, outer - tube) }
-    }
-
-    function ringMesh(h, rx, ry, major, minor) {
-      var params = ringParams(rx, ry)
+    function ringMesh(h, rx, ry, count) {
+      var outer = ellipseRing(rx, ry, 0, count)
+      var inner = ellipseRing(rx * 0.55, ry * 0.55, 0, count)
+      var topOuter = ellipseRing(rx, ry, h, count)
+      var topInner = ellipseRing(rx * 0.55, ry * 0.55, h, count)
       var faces = []
-      var rows = []
-      for (var i = 0; i < major; i += 1) {
-        var around = (i / major) * Math.PI * 2
-        var row = []
-        for (var j = 0; j < minor; j += 1) {
-          var section = (j / minor) * Math.PI * 2
-          var radius = params.major + params.tube * Math.cos(section)
-          row.push([
-            radius * Math.cos(around),
-            radius * Math.sin(around),
-            Math.min(h, 2 * params.tube) / 2 + params.tube * Math.sin(section)
-          ])
-        }
-        rows.push(row)
-      }
-      for (var a = 0; a < major; a += 1) {
-        for (var b = 0; b < minor; b += 1) {
-          var aNext = (a + 1) % major
-          var bNext = (b + 1) % minor
-          faces.push([rows[a][b], rows[aNext][b], rows[aNext][bNext], rows[a][bNext]])
-        }
+      for (var i = 0; i < count; i += 1) {
+        var next = (i + 1) % count
+        faces.push(
+          [outer[i], outer[next], topOuter[next], topOuter[i]],
+          [inner[next], inner[i], topInner[i], topInner[next]],
+          [topOuter[i], topOuter[next], topInner[next], topInner[i]],
+          [outer[next], outer[i], inner[i], inner[next]]
+        )
       }
       return faces
     }
@@ -1152,7 +1203,7 @@ window.__ModuleLoader__.load({
         case 'cylinder': return cylinderMesh(rx, ry, h, 30)
         case 'sphere': return sphereMesh(rx, ry, h / 2, 12, 20)
         case 'cone': return coneMesh(rx, ry, h, 30)
-        case 'ring': return ringMesh(h, rx, ry, 26, 10)
+        case 'ring': return ringMesh(h, rx, ry, 48)
         default: return boxMesh(rx, ry, h)
       }
     }
@@ -1167,11 +1218,7 @@ window.__ModuleLoader__.load({
         case 'cylinder': mm3 = Math.PI * rx * ry * h; break
         case 'cone': mm3 = (Math.PI * rx * ry * h) / 3; break
         case 'sphere': mm3 = (4 / 3) * Math.PI * rx * ry * (h / 2); break
-        case 'ring': {
-          var params = ringParams(rx, ry)
-          mm3 = 2 * Math.PI * Math.PI * params.major * params.tube * params.tube
-          break
-        }
+        case 'ring': mm3 = Math.PI * rx * ry * h * (1 - 0.55 * 0.55); break
         default: mm3 = design.w * design.d * design.h
       }
       return Math.max(0, mm3) / 1000
@@ -1246,69 +1293,37 @@ window.__ModuleLoader__.load({
         ops.push({ kind: 'line', from: projectPoint([-BED_HALF, step, 0], camera, view), to: projectPoint([BED_HALF, step, 0], camera, view), color: 'rgba(122,132,148,0.20)', width: 1 })
       }
 
-      // Parts mode: an AI (or local) assembly, each part with its own colour and
-      // its own slice of the build animation.
-      if (Array.isArray(options.parts) && options.parts.length > 0) {
-        var appearTotal = typeof options.build === 'number' ? options.build : 1
-        var partCount = options.parts.length
-        for (var partIndex = 0; partIndex < partCount; partIndex += 1) {
-          var part = options.parts[partIndex]
-          var local = Math.max(0, Math.min(1, appearTotal * partCount - partIndex))
-          if (local <= 0) continue
-          var partFaces = meshFor(part)
-          var partOps = []
-          for (var pf = 0; pf < partFaces.length; pf += 1) {
-            var facePoints = []
-            var faceDepth = 0
-            var faceVisible = true
-            for (var pv = 0; pv < partFaces[pf].length; pv += 1) {
-              var vertex = partFaces[pf][pv]
-              var lifted = [
-                vertex[0] * (0.72 + 0.28 * local) + part.x,
-                vertex[1] * (0.72 + 0.28 * local) + part.y,
-                vertex[2] * local + part.z
-              ]
-              var projectedPart = projectPoint(lifted, camera, view)
-              if (projectedPart === null) { faceVisible = false; break }
-              facePoints.push([projectedPart.x, projectedPart.y])
-              faceDepth += projectedPart.depth
-            }
-            if (!faceVisible) continue
-            var partNormal = unit3(cross3(sub3(partFaces[pf][1], partFaces[pf][0]), sub3(partFaces[pf][2], partFaces[pf][0])))
-            var partLit = 0.5 + 0.5 * Math.max(0, dot3(partNormal, LIGHT))
-            partOps.push({
+      if (options.mesh) {
+        var mesh = options.mesh
+        var polygons = []
+        var start = 0
+        var scale = Math.max(0.03, options.build === undefined ? 1 : options.build)
+        mesh.surfaces.forEach(function (surface) {
+          var part = options.parts && options.parts[surface.part]
+          var colour = part ? hexToRgb(part.color) : FILAMENT_RGB
+          for (var offset = start; offset < surface.end; offset += 3) {
+            var face = triangleAt(mesh, offset)
+            var projected = face.map(function (point) {
+              return projectPoint([point[0], point[1], point[2] * scale], camera, view)
+            })
+            if (projected.some(function (point) { return point === null })) continue
+            var normal = unit3(cross3(sub3(face[1], face[0]), sub3(face[2], face[0])))
+            var light = 0.42 + 0.58 * Math.max(0, dot3(normal, LIGHT))
+            polygons.push({
               kind: 'poly',
-              points: facePoints,
-              depth: faceDepth / partFaces[pf].length,
-              fill: shade(hexToRgb(part.color), partLit * (0.6 + 0.4 * local)),
-              stroke: 'rgba(12,18,28,0.35)',
-              width: 1
+              depth: (projected[0].depth + projected[1].depth + projected[2].depth) / 3,
+              points: projected.map(function (point) { return [point.x, point.y] }),
+              fill: shade(colour, light)
             })
           }
-          partOps.sort(function (a, b) { return b.depth - a.depth })
-          for (var po = 0; po < partOps.length; po += 1) ops.push(partOps[po])
-        }
-
-        // The build sweep: a glowing plane that climbs with the assembly.
-        if (options.build !== undefined && options.build < 1) {
-          var sweepHeight = 8 + options.build * 200
-          var sweepCorners = [[-128, -128, sweepHeight], [128, -128, sweepHeight], [128, 128, sweepHeight], [-128, 128, sweepHeight]]
-          var sweepPoints = []
-          var sweepVisible = true
-          for (var sc = 0; sc < sweepCorners.length; sc += 1) {
-            var projectedSweep = projectPoint(sweepCorners[sc], camera, view)
-            if (projectedSweep === null) { sweepVisible = false; break }
-            sweepPoints.push([projectedSweep.x, projectedSweep.y])
-          }
-          if (sweepVisible) {
-            ops.push({ kind: 'poly', points: sweepPoints, fill: 'rgba(61,219,196,0.10)', stroke: 'rgba(61,219,196,0.75)', width: 1.5 })
-          }
-        }
-        return ops
+          start = surface.end
+        })
+        polygons.sort(function (a, b) { return b.depth - a.depth })
+        ops.push.apply(ops, polygons)
       }
 
       // The designed solid, painted back to front.
-      var faces = meshFor(design)
+      var faces = options.mesh || options.parts ? [] : meshFor(design)
       var painted = []
       for (var index = 0; index < faces.length; index += 1) {
         var face = faces[index]
@@ -1393,35 +1408,22 @@ window.__ModuleLoader__.load({
       }
     }
 
-    /** Triangulate one face (a list of points) as a fan. */
-    function fanTriangles(points) {
-      const triangles = []
-      for (let index = 2; index < points.length; index += 1) {
-        triangles.push([points[0], points[index - 1], points[index]])
-      }
-      return triangles
+    function triangleAt(mesh, offset) {
+      return [0, 1, 2].map(function (corner) {
+        var vertex = mesh.indices[offset + corner] * 3
+        return mesh.vertices.slice(vertex, vertex + 3)
+      })
     }
 
-    /**
-     * Build a binary STL from the current parts, so the model a child made can be
-     * sliced right away instead of being a picture.
-     * @returns a Blob, or null when there is nothing to export.
-     */
-    function buildStl(parts) {
-      const triangles = []
-      for (const part of parts) {
-        const faces = meshFor(part)
-        for (const face of faces) {
-          const moved = face.map(point => [point[0] + part.x, point[1] + part.y, point[2] + part.z])
-          for (const triangle of fanTriangles(moved)) triangles.push(triangle)
-        }
-      }
-      if (triangles.length === 0) return null
-      const buffer = new ArrayBuffer(84 + triangles.length * 50)
+    /** Serialize the same indexed surface shown in the viewport as binary STL. */
+    function buildStl(mesh) {
+      const count = mesh.indices.length / 3
+      const buffer = new ArrayBuffer(84 + count * 50)
       const view = new DataView(buffer)
-      view.setUint32(80, triangles.length, true)
+      view.setUint32(80, count, true)
       let offset = 84
-      for (const triangle of triangles) {
+      for (let index = 0; index < mesh.indices.length; index += 3) {
+        const triangle = triangleAt(mesh, index)
         const [a, b, c] = triangle
         const ux = b[0] - a[0]
         const uy = b[1] - a[1]
@@ -1452,13 +1454,12 @@ window.__ModuleLoader__.load({
       return new Blob([buffer], { type: 'model/stl' })
     }
 
-    function downloadStl(spec) {
-      const blob = buildStl(spec.parts)
-      if (blob === null) return false
+    function downloadStl(name, mesh) {
+      const blob = buildStl(mesh)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = (spec.name || 'magic-house').replace(/[\\/:*?"<>|]+/g, '-') + '.stl'
+      link.download = (name || 'magic-house').replace(/[\\/:*?"<>|]+/g, '-') + '.stl'
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -1514,6 +1515,13 @@ window.__ModuleLoader__.load({
             h('b', null, spec.name)),
           h('span', { className: 'mh-pill', 'data-state': ai.source === 'model' ? 'printing' : 'idle' },
             ai.source === 'model' ? T('aiByModel') : T('aiLocal'))),
+        spec.parts[0].shape === 'keychain' ? h('label', null, 'Name (A–Z) ',
+          h('input', { key: spec.parts[0].id, defaultValue: spec.parts[0].label || 'MIA', maxLength: 6,
+            onBlur: function (event) {
+              var value = event.target.value.trim().toUpperCase()
+              if (/^[A-Z]{1,6}$/.test(value)) props.onLabel(value)
+              else event.target.value = spec.parts[0].label || 'MIA'
+            } })) : null,
         spec.tagline !== '' ? h('p', { className: 'mh-hint' }, spec.tagline) : null,
         ai.error !== '' ? h('p', { className: 'mh-hint' }, ai.error) : null,
 
@@ -1528,7 +1536,7 @@ window.__ModuleLoader__.load({
               onClick: function () { props.onSelect(index) }
             },
             h('span', { className: 'mh-swatch', style: { background: item.color } }),
-            h('span', null, T('shape.' + item.shape)),
+            h('span', null, (item.operation === 'subtract' ? T('partCut') + ' · ' : '') + T('shape.' + item.shape)),
             h('span', { className: 'mh-hint mh-num' }, item.w + '×' + item.d + '×' + item.h))
           }))),
         h('div', { className: 'mh-aiRow' },
@@ -1557,11 +1565,11 @@ window.__ModuleLoader__.load({
           }))),
         h('p', { className: 'mh-hint' }, T('aiMaterialNote')),
         h('div', { className: 'mh-cardActions' },
-          h(Button, { variant: 'primary', onClick: props.onDownload }, T('aiDownload')),
+          h(Button, { variant: 'primary', disabled: !props.geometry.mesh, onClick: props.onDownload }, T('aiDownload')),
           h(Button, { onClick: props.onSave }, T('aiSave')),
           h(Button, { onClick: props.onReroll }, T('aiAgain')),
           h(Button, { onClick: props.onManual }, T('aiManual'))),
-        h('p', { className: 'mh-hint' }, T('aiPrintHint')))
+        h('p', { className: 'mh-hint', role: 'status' }, T(props.geometry.mesh ? 'aiPrintHint' : props.geometry.error ? 'meshUnavailable' : 'meshLoading')))
     }
 
     function Model3DCard(props) {
@@ -1573,6 +1581,10 @@ window.__ModuleLoader__.load({
       var [tick, setTick] = useState(0)
       var canvasRef = useRef(null)
       var dragRef = useRef(null)
+      var fits = design.w <= BED_SIZE && design.d <= BED_SIZE && design.h <= BED_SIZE
+      var manualGeometry = useGeometry(!props.spec && fits
+        ? [Object.assign({}, design, { x: 0, y: 0, z: 0 })] : null)
+      var geometry = props.spec ? props.geometry : manualGeometry
       var progress = typeof props.progress === 'number' ? props.progress : null
       var active = props.active || null
       // Frame whatever is being shown: one design, or the whole AI assembly.
@@ -1591,10 +1603,10 @@ window.__ModuleLoader__.load({
       var distance = Math.max(300, Math.min(1100, fitSpan * 3.4)) * camera.zoom
       var targetZ = fitZ * 0.5
 
-      // Assembly animation: parts grow in one after another while a sweep climbs.
+      // Grow the evaluated surface from the print bed.
       useEffect(function () {
         if (props.phase !== 'building' || typeof requestAnimationFrame !== 'function') {
-          setBuild(props.phase === 'building' ? 0 : 1)
+          setBuild(1)
           return
         }
         var started = 0
@@ -1632,12 +1644,13 @@ window.__ModuleLoader__.load({
           view: { width: width, height: height },
           camera: { yaw: camera.yaw, pitch: camera.pitch, distance: distance, targetZ: targetZ },
           design: design,
+          mesh: geometry.mesh,
           parts: spec === null ? null : spec.parts,
           build: spec === null ? 1 : build,
           progress: progress
         })
         drawOps(context, ops)
-      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, expanded, tick, props.spec, build])
+      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, expanded, tick, props.spec, geometry.mesh, build])
 
       useEffect(function () {
         if (typeof ResizeObserver !== 'function') return
@@ -1696,8 +1709,7 @@ window.__ModuleLoader__.load({
         })
       }
 
-      var volume = estimateVolume(design)
-      var fits = design.w <= BED_SIZE && design.d <= BED_SIZE && design.h <= BED_SIZE
+      var volume = geometry.mesh ? geometry.mesh.volume / 1000 : estimateVolume(design)
       var over = Math.max(design.w, design.d, design.h) - BED_SIZE
 
       var preset = function (yaw, pitch, zoom) {
@@ -1755,7 +1767,7 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', onClick: function () { preset(-0.85, 0.44, 1) } }, T('view3dIso')),
             h('button', { type: 'button', onClick: function () { preset(-1.5707963, 0.18, 1) } }, T('view3dFront')),
             h('button', { type: 'button', onClick: function () { preset(-1.5707963, 1.4499, 1) } }, T('view3dTop')))) : null,
-        h('div', { className: 'mh-3dRow' },
+        spec === null ? h('div', { className: 'mh-3dRow' },
           ['w', 'd', 'h'].map(function (key, index) {
             var label = index === 0 ? T('view3dLength') : index === 1 ? T('view3dWidth') : T('view3dHeight')
             return h('label', { key: key, className: 'mh-field mh-fieldInline' },
@@ -1771,20 +1783,25 @@ window.__ModuleLoader__.load({
                 onChange: function (event) { setSize(key, event.target.value) }
               }),
               h('span', { className: 'mh-unit' }, 'mm'))
-          })),
-        h('div', { className: 'mh-hud' },
+          })) : null,
+        (spec === null || geometry.mesh) ? h('div', { className: 'mh-hud' },
           h('span', null, T('view3dVolume') + ' ', h('b', null, volume.toFixed(1) + ' cm³')),
           h('span', null, T('view3dSolid') + ' ', h('b', null, (volume * PLA_GRAMS_PER_CM3).toFixed(0) + ' g')),
           h('span', { className: fits ? 'mh-ok' : 'mh-warn' },
-            fits ? T('view3dFits') : T('view3dOver') + ' +' + over + ' mm'),
+            spec ? (geometry.mesh ? T('view3dFits') : '')
+              : fits ? T('view3dFits') : T('view3dOver') + ' +' + over + ' mm'),
           progress !== null
             ? h('span', null, T('view3dProgress') + ' ', h('b', null, progress + '%'))
-            : null),
-        h('p', { className: 'mh-hint' }, T('view3dEstimate')),
-        h('div', { className: 'mh-cardActions' },
+            : null) : null,
+        spec === null ? h('p', { className: 'mh-hint' }, T('view3dEstimate')) : null,
+        spec === null ? h('div', { className: 'mh-cardActions' },
           h(Button, { variant: 'primary', onClick: function () { props.onAdd(design) } },
             active ? T('view3dApply') : T('view3dAdd')),
-          h(Button, { onClick: function () { props.onAsk(design) } }, T('view3dAsk'))))
+          h(Button, { onClick: function () { props.onAsk(design) } }, T('view3dAsk')),
+          h(Button, { disabled: !manualGeometry.mesh, onClick: function () {
+            if (manualGeometry.mesh) downloadStl(designTitle(design), manualGeometry.mesh)
+          } }, T('aiDownload')),
+          manualGeometry.error ? h('p', { className: 'mh-hint', role: 'status' }, T('meshUnavailable')) : null) : null)
     }
 
 
@@ -2465,7 +2482,8 @@ window.__ModuleLoader__.load({
       var [ai, setAi] = useState({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: null })
       var [petSize, setPetSize] = useState('normal')
       var lastIdea = useRef(null)
-      var loadedSpecFor = useRef(null)
+      var modelRuns = useRef(new Map())
+      var geometry = useGeometry(page === 'design' && ai.spec ? ai.spec.parts : null)
       var state = workshop.state
       var projects = state && Array.isArray(state.projects) ? state.projects : []
       var activeId = state && state.activeId ? state.activeId : null
@@ -2568,6 +2586,8 @@ window.__ModuleLoader__.load({
           ideaId: idea.ideaId || null,
           size: idea.size || null
         })
+        var run = {}
+        modelRuns.current.set(id, run)
         lastIdea.current = { idea: idea, projectId: id }
         navigate('design')
         setAi({ phase: 'thinking', spec: null, source: '', error: '', selected: 0, forId: id })
@@ -2585,8 +2605,12 @@ window.__ModuleLoader__.load({
             size: idea.size || null
           })
         }).then(readJson).then(function (answer) {
+          if (run !== modelRuns.current.get(id)) return
           if (!answer || !answer.spec) throw new Error(T('aiFailed'))
-          setAi({ phase: 'building', spec: answer.spec, source: answer.source || 'local', error: answer.error || '', selected: 0, forId: id })
+          setAi(function (current) {
+            return current.forId === id ? { phase: 'building', spec: answer.spec, source: answer.source || 'local',
+              error: answer.error || '', selected: 0, forId: id } : current
+          })
           workshop.commit(function (current) {
             var list = current.projects || []
             return {
@@ -2602,14 +2626,20 @@ window.__ModuleLoader__.load({
             }
           })
         }).catch(function (error) {
-          setAi({ phase: 'error', spec: null, source: '', error: error && error.message ? error.message : String(error), selected: 0, forId: id })
+          if (run !== modelRuns.current.get(id)) return
+          setAi(function (current) {
+            return current.forId === id ? { phase: 'error', spec: null, source: '',
+              error: error && error.message ? error.message : String(error), selected: 0, forId: id } : current
+          })
+        }).finally(function () {
+          if (modelRuns.current.get(id) === run) modelRuns.current.delete(id)
         })
       }
 
       /** Ask for another take on the project that is open, from anywhere. */
       var reroll = function () {
         var remembered = lastIdea.current
-        if (remembered && remembered.idea) {
+        if (remembered && remembered.idea && remembered.projectId === activeId) {
           void startModel(remembered.idea, remembered.projectId || null)
           return
         }
@@ -2639,7 +2669,7 @@ window.__ModuleLoader__.load({
           var list = board.projects || []
           return {
             projects: list.map(function (project) {
-              return project.id === board.activeId ? Object.assign({}, project, { spec: next }) : project
+              return project.id === ai.forId ? Object.assign({}, project, { spec: next }) : project
             })
           }
         })
@@ -2667,7 +2697,6 @@ window.__ModuleLoader__.load({
       // A project that already carries a model shows it — but never over a run
       // that has just produced a fresh one for the same project.
       useEffect(function () {
-        if (activeId === null) return
         var storedSpec = active && active.spec ? active.spec : null
         setAi(function (current) {
           if (current.forId === activeId) return current
@@ -2887,7 +2916,13 @@ window.__ModuleLoader__.load({
             ? null
             : h(AiPanel, {
               ai: ai,
+              geometry: geometry,
               onSelect: function (index) { setAi(Object.assign({}, ai, { selected: index })) },
+              onLabel: function (label) {
+                patchSpec(function (spec) { return Object.assign({}, spec, { parts: spec.parts.map(function (p,i) {
+                  return i === 0 ? Object.assign({}, p, { label: label }) : p
+                }) }) })
+              },
               onColour: function (hex) {
                 var selected = ai.selected || 0
                 patchSpec(function (spec) {
@@ -2902,11 +2937,12 @@ window.__ModuleLoader__.load({
                 patchSpec(function (spec) { return Object.assign({}, spec, { material: material }) })
               },
               onDownload: function () {
-                if (ai.spec !== null && !downloadStl(ai.spec)) workshop.flash(T('aiFailed'))
+                if (ai.spec && geometry.mesh) downloadStl(ai.spec.name, geometry.mesh)
               },
               onSave: function () { workshop.flash(T('aiSaved')) },
               onReroll: reroll,
               onManual: function () {
+                modelRuns.current.delete(activeId)
                 setAi({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: activeId })
               },
               onRetry: reroll
@@ -2915,6 +2951,7 @@ window.__ModuleLoader__.load({
             active: active,
             activeId: activeId,
             spec: ai.spec,
+            geometry: geometry,
             phase: ai.phase,
             onBuilt: function () {
               setAi(function (current) { return Object.assign({}, current, { phase: 'done' }) })
