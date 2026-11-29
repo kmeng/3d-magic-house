@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+- Renamed to **3D 造梦工场 / 3D dream foundry** (the package id and repo stay `dsh-3d-magic-house`).
+- **Ideas → Design is now one click with its context.** Every idea card ships a suggested shape and
+  size; starting a card creates the project already in *design*, makes it the current one, and opens
+  the design page with the card's steps pinned above the viewport. The card button now says
+  「开始做这个 / Start this one」.
+- The 3D viewport is taller (540 px, 360 px on narrow screens) and gets an **expand** control
+  (up to 74 vh). The canvas now measures its wrapper, so the box and the drawing agree.
+- The print-progress plane is softer and hugs the model instead of floating around it.
+- Fixed: on the Ideas page the last row of cards overlapped the page footer, hiding the footer text
+  (grid items had `height: 100%` inside a flex column).
+
 ## 0.3.0
 
 - The overview page now has **Doudou**, a pet that dances while a job runs and sleeps when it

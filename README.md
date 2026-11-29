@@ -1,4 +1,4 @@
-# 3D magic house · 3D魔法屋
+# 3D dream foundry · 3D造梦工场
 
 [![npm](https://img.shields.io/npm/v/dsh-3d-magic-house)](https://www.npmjs.com/package/dsh-3d-magic-house)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -24,8 +24,8 @@ The panel is split the way slicers and printer hosts split their work — Bambu 
 | Page | What actually happens |
 | --- | --- |
 | **Overview** | Dashboard: the project in progress, a live progress ring with nozzle/bed readouts, the next step to take, and the finished prints with the star total. |
-| **Ideas** | Spin a wheel of *subject × job × limit* (dinosaur / it must glow / smaller than a hand), or pick one of ten curated kid-sized projects, filterable by difficulty. Every card carries rough time, rough grams and three steps. |
-| **Design** | A hand-written 3D view. Drag to rotate, scroll to zoom, choose box / cylinder / sphere / cone / ring, set length × width × height; volume, a solid-PLA weight guess and an oversized warning update live, and the size is saved onto the project. While a job runs, the printed height is drawn as a glowing plane. |
+| **Ideas** | Spin a wheel of *subject × job × limit* (dinosaur / it must glow / smaller than a hand), or pick one of ten curated kid-sized projects, filterable by difficulty. Every card carries rough time, rough grams, three steps **and a suggested shape and size** — pressing *Start this one* creates the project, makes it the current one and opens Design with that size already seeded. |
+| **Design** | A hand-written 3D view, framed on the model and expandable to most of the window. Drag to rotate, scroll to zoom, choose box / cylinder / sphere / cone / ring, set length × width × height; volume, a solid-PLA weight guess and an oversized warning update live, and *Use this size* stores it on the project. When the current project came from an idea card, the card's three steps sit above the viewport. While a job runs, the printed height is drawn as a glowing plane. |
 | **Projects** | The board: idea → design → printing → done, one click per stage, Done earning a star. Plus the six-item pre-print checklist and four safety rules. |
 | **Printer** | LAN address + serial + access code, then a read-only device console: progress ring, remaining minutes, layer count, nozzle / bed / chamber temperatures and the job name. |
 
@@ -37,7 +37,7 @@ Anything in step 1 or 2 can be handed to a conversation with one click: the prom
 
 The plugin is a plain directory — no build step, no dependencies.
 
-**From the app:** Plugins → **Add plugin** → pick this directory. The entry appears in the left sidebar as **Magic house / 3D魔法屋**.
+**From the app:** Plugins → **Add plugin** → pick this directory. The entry appears in the left sidebar as **Dream foundry / 3D造梦工场**.
 
 **From npm:** the same package is published as [`dsh-3d-magic-house`](https://www.npmjs.com/package/dsh-3d-magic-house) — add that package name the same way.
 

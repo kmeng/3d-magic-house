@@ -104,6 +104,7 @@ export function normalizeState(input) {
       emoji: string(raw.emoji, 8) || '🧩',
       note: string(raw.note, 400),
       size: normalizeSize(raw.size),
+      ideaId: string(raw.ideaId, 64) || null,
       status,
       createdAt: string(raw.createdAt, 40) || new Date().toISOString(),
       doneAt: string(raw.doneAt, 40) || null,
@@ -277,9 +278,9 @@ function createTool(link) {
   return {
     name: 'magic_house',
     description: [
-      '家里拓竹 P2S 打印机的「3D魔法屋」清单：孩子正在准备的打印作品、它们处在哪个阶段、正在做哪一件、完成作品攒下的星星。',
+      '家里拓竹 P2S 打印机的「3D造梦工场」清单：孩子正在准备的打印作品、它们处在哪个阶段、正在做哪一件、完成作品攒下的星星。',
       '孩子问「接下来做什么」时先用 action="ideas" 读内置灵感卡；',
-      '孩子说「帮我记下这个」「这个做完了」时用 add / status / remove 改同一份清单，左侧「3D魔法屋」面板会跟着变。',
+      '孩子说「帮我记下这个」「这个做完了」时用 add / status / remove 改同一份清单，左侧「3D造梦工场」面板会跟着变。',
       'action="printer" 读打印机的实时状态（进度、剩余时间、温度、当前作品）；它需要先在面板里填过一次地址和访问码。',
       '打印机地址和访问码只能在面板里填，不要通过这个工具传。',
       '清单和打印机身份都只在本机；这个工具读状态，但从不下达打印指令。',

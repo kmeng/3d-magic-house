@@ -27,6 +27,12 @@
           "Print it, add a ring, hang it on your bag or bottle"
         ],
         "ai": "I want a keychain with my name on it, my name is \"\". Give me three different shapes and explain size, thickness, how the letters stay attached, and the rough filament weight."
+      },
+      "size": {
+        "shape": "box",
+        "w": 50,
+        "d": 22,
+        "h": 4
       }
     },
     {
@@ -54,6 +60,12 @@
           "Glue a round magnet into the pocket"
         ],
         "ai": "I want a set of fridge magnets, one face per family member. Design four simple shapes that print easily, explain the magnet pocket size and depth, and whether supports are needed."
+      },
+      "size": {
+        "shape": "box",
+        "w": 40,
+        "d": 40,
+        "h": 8
       }
     },
     {
@@ -81,6 +93,12 @@
           "Add soil, plant it, water a little, put it by the window"
         ],
         "ai": "I want to print a small planter for a succulent. Help me size it (root ball about 5 cm across), design drainage holes, and explain wall thickness, print orientation and rough filament use."
+      },
+      "size": {
+        "shape": "cylinder",
+        "w": 70,
+        "d": 70,
+        "h": 65
       }
     },
     {
@@ -108,6 +126,12 @@
           "Print all three, snap them together, twist the base to test it"
         ],
         "ai": "I want a turtle-shaped coin bank that takes coins. Design the parts (shell, body, base), specify the coin slot size, how the snap fit works, and how to orient each part for the least support."
+      },
+      "size": {
+        "shape": "box",
+        "w": 90,
+        "d": 70,
+        "h": 55
       }
     },
     {
@@ -135,6 +159,12 @@
           "Test it with a steel ball, then make a harder one"
         ],
         "ai": "I want a handheld ball maze. Confirm the size and difficulty with me first, then give a maze layout I can print, with wall height, corridor width, how to add a lid, and which ball to use."
+      },
+      "size": {
+        "shape": "box",
+        "w": 120,
+        "d": 120,
+        "h": 14
       }
     },
     {
@@ -162,6 +192,12 @@
           "Turn it by hand first, trim any stringing if it catches"
         ],
         "ai": "I want a small gear-driven spinner. Choose gear tooth counts and ratio, explain the clearance at every moving joint, the print orientation, and how to tune it for a longer spin."
+      },
+      "size": {
+        "shape": "cylinder",
+        "w": 60,
+        "d": 60,
+        "h": 28
       }
     },
     {
@@ -189,6 +225,12 @@
           "If a joint is stuck, warm it with a hair dryer, never force it"
         ],
         "ai": "I want a print-in-place jointed dragon. Design a 6-8 segment body with the joint clearance, a head and a tail, and explain why it needs no supports and when I can safely bend the joints."
+      },
+      "size": {
+        "shape": "box",
+        "w": 130,
+        "d": 40,
+        "h": 35
       }
     },
     {
@@ -216,6 +258,12 @@
           "Test on scrap paper with an ink pad, press harder if it is faint"
         ],
         "ai": "I want a stamp with my own design. Give me a print-ready stamp design (including the mirror step), the raised line height, base size, and how to get a clean print."
+      },
+      "size": {
+        "shape": "cylinder",
+        "w": 40,
+        "d": 40,
+        "h": 30
       }
     },
     {
@@ -243,6 +291,12 @@
           "Add a 1 mm foot so it does not tip over"
         ],
         "ai": "I want a castle-shaped pen holder. Size it for 12 pencils, design three towers plus a hollow spot for small things, and explain how it stays upright while printing and roughly how much filament it uses."
+      },
+      "size": {
+        "shape": "cylinder",
+        "w": 80,
+        "d": 80,
+        "h": 100
       }
     },
     {
@@ -270,12 +324,47 @@
           "PLA is fine, but only with a low-voltage cold LED, never a hot bulb"
         ],
         "ai": "I want a shade for a low-voltage LED string light. Design a small glowing house, explain wall thickness, inner size, the opening at the bottom, and why only a cold low-voltage LED is safe."
+      },
+      "size": {
+        "shape": "cylinder",
+        "w": 70,
+        "d": 70,
+        "h": 90
       }
     }
   ],
   "spins": {
-    "subject": ["恐龙", "太空", "海洋", "猫咪", "机器人", "城堡", "水果", "小怪兽", "火车", "树叶"],
-    "verb": ["能装东西", "能发光", "能转起来", "能挂起来", "能当礼物", "能玩一局", "能站起来", "能叠起来"],
-    "twist": ["只用一种颜色", "必须比手掌小", "要写上名字", "能拆成两块", "加一个笑脸", "要放到水里", "要能挂在门上", "必须只花 20 分钟"]
+    "subject": [
+      "恐龙",
+      "太空",
+      "海洋",
+      "猫咪",
+      "机器人",
+      "城堡",
+      "水果",
+      "小怪兽",
+      "火车",
+      "树叶"
+    ],
+    "verb": [
+      "能装东西",
+      "能发光",
+      "能转起来",
+      "能挂起来",
+      "能当礼物",
+      "能玩一局",
+      "能站起来",
+      "能叠起来"
+    ],
+    "twist": [
+      "只用一种颜色",
+      "必须比手掌小",
+      "要写上名字",
+      "能拆成两块",
+      "加一个笑脸",
+      "要放到水里",
+      "要能挂在门上",
+      "必须只花 20 分钟"
+    ]
   }
 }

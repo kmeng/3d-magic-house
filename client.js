@@ -25,8 +25,8 @@ window.__ModuleLoader__.load({
     var IDEAS_API = '/api/magic-house/ideas'
 
     var ZH = {
-      'menu': '3D魔法屋',
-      'title': '3D魔法屋',
+      'menu': '3D造梦工场',
+      'title': '3D造梦工场',
       'sub': '256 × 256 × 256 毫米 · 0.4 毫米喷嘴 · 常用 PLA',
       'stars': '颗星星',
       'spin': '换一个创意',
@@ -212,12 +212,17 @@ window.__ModuleLoader__.load({
       'pet.paused': '睡着了（打印被暂停）',
       'pet.idle': '睡着了（打印机没在打）',
       'pet.tap': '戳一下',
-      'pet.hint': '抖动的强度来自打印机的状态推送：在打印才抖，进度走得越快抖得越厉害。这不是加速度计。'
+      'pet.hint': '抖动的强度来自打印机的状态推送：在打印才抖，进度走得越快抖得越厉害。这不是加速度计。',
+      'startThis': '开始做这个',
+      'design.fromIdea': '来自灵感卡',
+      'design.ideaHint': '下面的形状和尺寸已经按这张卡预置好了，按孩子的想法随便改，改完点「用这个尺寸」就记到这件作品上。',
+      'view3dExpand': '放大',
+      'view3dShrink': '缩小'
     }
 
     var EN = {
-      'menu': 'Magic house',
-      'title': '3D magic house',
+      'menu': 'Dream foundry',
+      'title': '3D dream foundry',
       'sub': '256 × 256 × 256 mm · 0.4 mm nozzle · PLA',
       'stars': 'stars',
       'spin': 'Spin again',
@@ -403,7 +408,12 @@ window.__ModuleLoader__.load({
       'pet.paused': 'Asleep (print paused)',
       'pet.idle': 'Asleep (printer idle)',
       'pet.tap': 'Poke me',
-      'pet.hint': 'The shake comes from the printer\'s own status reports: it dances only while a job runs, and harder when progress moves faster. No accelerometer involved.'
+      'pet.hint': 'The shake comes from the printer\'s own status reports: it dances only while a job runs, and harder when progress moves faster. No accelerometer involved.',
+      'startThis': 'Start this one',
+      'design.fromIdea': 'From the idea card',
+      'design.ideaHint': 'The shape and size below are already seeded from this card. Change them however you like, then press Use this size to store it on the project.',
+      'view3dExpand': 'Expand',
+      'view3dShrink': 'Shrink'
     }
 
     var STAGES = ['idea', 'design', 'printing', 'done']
@@ -843,7 +853,7 @@ window.__ModuleLoader__.load({
           h(Button, {
             variant: 'primary',
             onClick: function () { props.onAdd(card) }
-          }, T('addToList')),
+          }, T('startThis')),
           h(Button, {
             onClick: function () { setOpen(function (value) { return !value }) },
             'aria-expanded': open
@@ -1197,7 +1207,7 @@ window.__ModuleLoader__.load({
       // Progress: one glowing plane at the printed height, not a second solid.
       if (options.progress !== null && options.progress !== undefined && options.progress > 0) {
         var height = Math.max(1, (design.h * Math.min(100, options.progress)) / 100)
-        var grow = 1.1
+        var grow = 1.02
         var plane = [
           [-design.w / 2 * grow, -design.d / 2 * grow, height],
           [design.w / 2 * grow, -design.d / 2 * grow, height],
@@ -1212,7 +1222,7 @@ window.__ModuleLoader__.load({
           planePoints.push([pp.x, pp.y])
         }
         if (planeVisible) {
-          ops.push({ kind: 'poly', points: planePoints, fill: 'rgba(61,219,196,0.16)', stroke: 'rgba(61,219,196,0.8)', width: 1.5 })
+          ops.push({ kind: 'poly', points: planePoints, fill: 'rgba(61,219,196,0.10)', stroke: 'rgba(61,219,196,0.55)', width: 1 })
         }
 
         // Nozzle marker above the current layer.
@@ -1285,6 +1295,7 @@ window.__ModuleLoader__.load({
       var [design, setDesign] = useState({ shape: 'box', w: 80, d: 60, h: 40 })
       var [camera, setCamera] = useState({ yaw: -0.85, pitch: 0.44, zoom: 1 })
       var [dragging, setDragging] = useState(false)
+      var [expanded, setExpanded] = useState(false)
       var [tick, setTick] = useState(0)
       var canvasRef = useRef(null)
       var dragRef = useRef(null)
@@ -1300,7 +1311,8 @@ window.__ModuleLoader__.load({
         if (!canvas || typeof canvas.getContext !== 'function') return
         var wrap = canvas.parentElement
         var width = Math.max(240, wrap ? wrap.clientWidth : 640)
-        var height = 380
+        // The wrapper owns the height (540, or taller when expanded); measure it.
+        var height = Math.max(240, wrap && wrap.clientHeight ? wrap.clientHeight : 540)
         var ratio = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)
         canvas.width = Math.round(width * ratio)
         canvas.height = Math.round(height * ratio)
@@ -1317,7 +1329,7 @@ window.__ModuleLoader__.load({
           progress: progress
         })
         drawOps(context, ops)
-      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, tick])
+      }, [camera.yaw, camera.pitch, camera.zoom, design.shape, design.w, design.d, design.h, progress, expanded, tick])
 
       useEffect(function () {
         if (typeof ResizeObserver !== 'function') return
@@ -1385,7 +1397,11 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', { className: 'mh-card mh-3d' },
-        h('div', { className: 'mh-canvasWrap mh-viewport', 'data-testid': 'magic-canvas-wrap' },
+        h('div', {
+          className: 'mh-canvasWrap mh-viewport',
+          'data-testid': 'magic-canvas-wrap',
+          'data-expanded': expanded ? 'true' : 'false'
+        },
           h('span', { className: 'mh-corner mh-cornerTL', 'aria-hidden': true }),
           h('span', { className: 'mh-corner mh-cornerTR', 'aria-hidden': true }),
           h('span', { className: 'mh-corner mh-cornerBL', 'aria-hidden': true }),
@@ -1394,7 +1410,13 @@ window.__ModuleLoader__.load({
             h(Kicker, null, T('design.viewport')),
             h('span', { className: 'mh-hudTag' }, T('design.scale'))),
           h('div', { className: 'mh-hudBottom' },
-            h('span', { className: 'mh-hudTag' }, '256 × 256 × 256 mm')),
+            h('span', { className: 'mh-hudTag' }, '256 × 256 × 256 mm'),
+            h('button', {
+              type: 'button',
+              className: 'mh-vpButton',
+              'aria-pressed': expanded,
+              onClick: function () { setExpanded(function (value) { return !value }) }
+            }, expanded ? T('view3dShrink') : T('view3dExpand'))),
           h('span', { className: 'mh-scanline', 'aria-hidden': true }),
           h('canvas', {
             ref: canvasRef,
@@ -1921,7 +1943,9 @@ window.__ModuleLoader__.load({
               emoji: source.emoji || '🧩',
               note: source.note || '',
               size: source.size || null,
-              status: 'idea',
+              ideaId: source.ideaId || null,
+              // A card that ships a suggested size already starts in Design.
+              status: source.size ? 'design' : 'idea',
               createdAt: now,
               doneAt: null
             }])
@@ -2118,7 +2142,13 @@ window.__ModuleLoader__.load({
                 card: card,
                 onAdd: function (item) {
                   var text = cardText(item)
-                  addProject({ title: text.title, emoji: item.emoji, note: text.tag })
+                  addProject({
+                    title: text.title,
+                    emoji: item.emoji,
+                    note: text.tag,
+                    ideaId: item.id,
+                    size: item.size || null
+                  })
                   navigate('design')
                 },
                 onAsk: function (item) { tellAi(cardPrompt(item)) }
@@ -2127,11 +2157,30 @@ window.__ModuleLoader__.load({
       }
 
       var designPage = function () {
+        var activeCard = null
+        if (active && active.ideaId) {
+          for (var cardIndex = 0; cardIndex < cards.length; cardIndex += 1) {
+            if (cards[cardIndex].id === active.ideaId) activeCard = cards[cardIndex]
+          }
+        }
         return h('div', { className: 'mh-stack' },
           h('div', { className: 'mh-context' },
             h(Kicker, null, T('overview.nowHeading')),
             active ? h('b', null, active.title) : h('span', { className: 'mh-hint' }, T('overview.noActive')),
             active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null),
+          activeCard === null
+            ? null
+            : h('section', { className: 'mh-card mh-brief' },
+              h('div', { className: 'mh-briefHead' },
+                h('span', { className: 'mh-emoji', 'aria-hidden': true }, activeCard.emoji),
+                h('div', { className: 'mh-briefTitle' },
+                  h(Kicker, null, T('design.fromIdea')),
+                  h('b', null, cardText(activeCard).title))),
+              h('p', { className: 'mh-hint' }, cardText(activeCard).tag),
+              h('ol', { className: 'mh-steps' }, (cardText(activeCard).steps || []).map(function (step, stepAt) {
+                return h('li', { key: stepAt }, step)
+              })),
+              h('p', { className: 'mh-hint mh-briefNote' }, T('design.ideaHint'))),
           h(Model3DCard, {
             active: active,
             activeId: activeId,
@@ -2312,7 +2361,7 @@ window.__ModuleLoader__.load({
       '.mh-heroNote{margin:0;font-size:12px;color:var(--mh-muted);overflow-wrap:anywhere}',
       '.mh-cardActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}',
       '.mh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}',
-      '.mh-idea{display:flex;flex-direction:column;gap:4px;height:100%}',
+      '.mh-idea{display:flex;flex-direction:column;gap:4px;min-height:0}',
       '.mh-idea .mh-cardActions{margin-top:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px}',
       '.mh-idea .mh-cardActions>.mh-btn:nth-child(3){grid-column:1 / -1}',
       '.mh-ideaTitle{display:flex;align-items:center;gap:8px;font-weight:500;overflow-wrap:anywhere}',
@@ -2320,6 +2369,10 @@ window.__ModuleLoader__.load({
       '.mh-tag{margin:2px 0 0;color:var(--mh-muted);font-size:13px}',
       '.mh-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--mh-muted);font-size:11px;font-family:var(--mh-mono)}',
       '.mh-steps{margin:8px 0 0;padding-inline-start:18px;font-size:13px;display:flex;flex-direction:column;gap:4px}',
+      '.mh-brief{display:flex;flex-direction:column;gap:6px;border-color:var(--mh-brand)}',
+      '.mh-briefHead{display:flex;align-items:center;gap:10px}',
+      '.mh-briefTitle{display:flex;flex-direction:column;gap:2px;min-width:0}',
+      '.mh-briefNote{margin-top:2px;font-family:var(--mh-mono)}',
       '.mh-spin{display:flex;flex-direction:column;gap:8px}',
       '.mh-spinTop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}',
       '.mh-spinActions{display:flex;gap:8px;flex-wrap:wrap}',
@@ -2355,10 +2408,13 @@ window.__ModuleLoader__.load({
       '.mh-bannerOk{color:var(--mh-ink);border-color:var(--mh-ok)}',
       '.mh-link{appearance:none;border:0;background:none;color:var(--mh-brand);font:inherit;font-size:12px;cursor:pointer;text-decoration:underline;padding:0}',
       '.mh-3d{display:flex;flex-direction:column;gap:12px}',
-      '.mh-canvasWrap{position:relative;border:1px solid var(--mh-console-line);border-radius:14px;overflow:hidden}',
+      '.mh-canvasWrap{position:relative;border:1px solid var(--mh-console-line);border-radius:14px;overflow:hidden;height:540px}',
+      '.mh-canvasWrap[data-expanded=true]{height:min(74vh,860px)}',
+      '@media(max-width:767px){.mh-canvasWrap{height:360px}}',
       '.mh-viewport{background:radial-gradient(120% 90% at 50% 0%,#141c26 0%,#0a0e14 72%);color:var(--mh-console-ink);--mh-accent:var(--mh-console-accent)}',
-      '.mh-canvas{display:block;width:100%;height:420px;touch-action:none;cursor:grab;background:transparent}',
-      '@media(max-width:767px){.mh-canvas{height:300px}}',
+      '.mh-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;background:transparent}',
+      '.mh-vpButton{position:absolute;right:10px;bottom:10px;z-index:3;appearance:none;border:1px solid var(--mh-console-line2);background:rgba(16,22,31,.82);color:var(--mh-console-ink);border-radius:8px;padding:3px 9px;font:inherit;font-size:11px;font-family:var(--mh-mono);cursor:pointer}',
+      '.mh-vpButton:hover{background:rgba(26,36,49,.9)}',
       '.mh-canvas[data-dragging=true]{cursor:grabbing}',
       '.mh-hudTop{position:absolute;top:10px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2}',
       '.mh-hudBottom{position:absolute;bottom:10px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;z-index:2}',

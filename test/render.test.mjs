@@ -319,7 +319,7 @@ function expectAll(view, list, where) {
 
 // ── the page shell and the overview page ─────────────────────────────────
 expectAll(text, [
-  ['panel title', '3D魔法屋'],
+  ['panel title', '3D造梦工场'],
   ['nav tabs', '总览'],
   ['nav ideas tab', '灵感'],
   ['nav design tab', '设计'],
@@ -482,6 +482,27 @@ if (JSON.stringify(posts.at(-1)) !== JSON.stringify({ action: 'disconnect' })) {
   throw new Error('disconnect posted the wrong body: ' + JSON.stringify(posts.at(-1)))
 }
 console.log('PASS printer: console shows job, ring, temperatures and layers; disconnect posts no secret')
+
+// ── idea card → design bridge ────────────────────────────────────────────
+view = await goTab('灵感')
+const startCard = buttons('开始做这个')[0]
+if (!startCard) throw new Error('idea cards offer no start action')
+startCard.props.onClick()
+await renderTree(root, out)
+view = out.join('\n')
+expectAll(view, [
+  ['landed on the design page', '视口'],
+  ['idea brief', '来自灵感卡'],
+  ['seeded size', '4.4 cm³'],
+], 'the design page after starting an idea')
+
+const bridged = posts.at(-1).state
+const created = bridged.projects[bridged.projects.length - 1]
+if (created.ideaId !== 'keychain') throw new Error('the project lost its idea link: ' + created.ideaId)
+if (!created.size || created.size.shape !== 'box' || created.size.w !== 50) throw new Error('the suggested size was not carried over')
+if (created.status !== 'design') throw new Error('a card with a size should start in design, got ' + created.status)
+if (bridged.activeId !== created.id) throw new Error('the new project is not the active one')
+console.log('PASS bridge: an idea card seeds the project size, becomes active and opens Design')
 
 console.log('PASS all pages:', ['总览', '灵感', '设计', '作品', '打印机'].join(' → '))
 process.exit(0)
