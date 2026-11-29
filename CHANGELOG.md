@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.4
+
+- Keep primary button labels readable on hover
+
 ## 0.8.3
 
 - Animate Jumpy the red panda with 48 illustrated frames
