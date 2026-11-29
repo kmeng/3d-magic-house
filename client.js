@@ -658,7 +658,7 @@ window.__ModuleLoader__.load({
 
     function useGeometry(parts) {
       var key = parts === null ? null : JSON.stringify({ parts: parts.map(function (part) {
-        return { shape: part.shape, label: part.label, operation: part.operation, w: part.w, d: part.d, h: part.h,
+        return { shape: part.shape, label: part.label, holeDiameter: part.holeDiameter, cornerRadius: part.cornerRadius, operation: part.operation, w: part.w, d: part.d, h: part.h,
           x: part.x, y: part.y, z: part.z }
       }) })
       var [result, setResult] = useState(null)
@@ -1528,13 +1528,13 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mh-pill', 'data-state': ai.source === 'model' ? 'printing' : 'idle' },
             ai.source === 'model' ? T('aiByModel') : T('aiLocal'))),
         spec.parts[0].shape === 'keychain' ? h('label', null, 'Name (A–Z) ',
-          h('input', { key: spec.parts[0].id, defaultValue: spec.parts[0].label || 'MIA', maxLength: 6,
+          h('input', { key: spec.parts[0].id + ':' + spec.parts[0].label, defaultValue: spec.parts[0].label || 'MIA', maxLength: 6,
             onBlur: function (event) {
               var value = event.target.value.trim().toUpperCase()
               if (/^[A-Z]{1,6}$/.test(value)) props.onLabel(value)
               else event.target.value = spec.parts[0].label || 'MIA'
             } })) : null,
-        spec.tagline !== '' ? h('p', { className: 'mh-hint' }, spec.tagline) : null,
+        spec.parts[0].shape === 'keychain' ? h('p', { className: 'mh-hint' }, 'Ø ' + (spec.parts[0].holeDiameter ?? 5) + ' mm · R ' + (spec.parts[0].cornerRadius ?? 0) + ' mm') : spec.tagline !== '' ? h('p', { className: 'mh-hint' }, spec.tagline) : null,
         ai.error !== '' ? h('p', { className: 'mh-hint' }, ai.error) : null,
 
         h('div', { className: 'mh-aiRow' },

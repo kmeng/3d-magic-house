@@ -13,6 +13,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import assert from 'node:assert/strict'
+import { adjustFor, normalizeSpec } from '../lib/design.js'
 import { compileGeometry } from '../lib/geometry.js'
 
 const pluginDir = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url))
@@ -205,6 +207,18 @@ const printerView = {
   lastReportAt: '',
   accessCodeConfigured: true,
 }
+const keychainInstruction = '把凸字从 FDE 换成 NOVA，挂孔直径改为 7 mm，四角改为 R4 mm。'
+const adjustmentHost = {
+  get(key) {
+    if (key === 'agentDefaultModel') return { currentSelection: () => ({ provider: 'fixture', model: 'fixture' }) }
+    if (key === 'llm') return {
+      async *stream(request) {
+        assert.ok(request.messages[0].content[0].text.includes(keychainInstruction))
+        yield { type: 'text-delta', text: '{"label":"NOVA","holeDiameter":7,"cornerRadius":4}' }
+      },
+    }
+  },
+}
 const fakeFetch = async (url, init) => {
   const method = init && init.method ? init.method : 'GET'
   calls.push([url, method])
@@ -212,6 +226,7 @@ const fakeFetch = async (url, init) => {
   if (offline) return { ok: false, status: 404, text: async () => 'not found' }
   let body
   if (url.endsWith('/geometry')) body = await compileGeometry(JSON.parse(init.body).parts)
+  else if (url.endsWith('/adjust')) body = await adjustFor(adjustmentHost, JSON.parse(init.body))
   else if (url.includes('/design')) body = {
     spec: {
       name: '抖动小灯罩',
@@ -606,6 +621,94 @@ if (!created.size || created.size.shape !== 'box' || created.size.w !== 50) thro
 if (created.status !== 'design') throw new Error('a card with a size should start in design, got ' + created.status)
 if (bridged.activeId !== created.id) throw new Error('the new project is not the active one')
 console.log('PASS bridge: an idea card seeds the project size, becomes active and opens Design')
+
+// Reopen the panel on a pre-parameter keychain, as a user upgrading the plugin would.
+const oldPart = { id: 'plate', shape: 'keychain', label: 'FDE', color: '#4D6BFE',
+  w: 50, d: 22, h: 4.8, x: 0, y: 0, z: 0 }
+board.projects = [{ ...created, spec: { name: '名字钥匙扣', material: 'PETG', parts: [oldPart] } }]
+board.activeId = created.id
+
+async function reopenKeychain() {
+  instances.clear()
+  await renderTree(root, out)
+  return goTab('设计')
+}
+
+function exportKeychain() {
+  const button = buttons('下载 STL')[0]
+  assert.ok(button && !button.props.disabled)
+  const count = downloads.length
+  button.props.onClick()
+  assert.equal(downloads.length, count + 1)
+  return Buffer.from(downloads.at(-1).blob.parts[0])
+}
+
+let keyView = await reopenKeychain()
+assert.ok(keyView.includes('Ø 5 mm · R 0 mm'))
+assert.ok(keyView.includes('4.4 cm³'))
+const beforeEdit = exportKeychain()
+const field = hosts.find(e => e.props.className === 'mh-adjustField')
+field.props.onKeyDown({ key: 'Enter', target: { value: keychainInstruction } })
+await renderTree(root, out)
+assert.ok(out.includes('已按你的要求修改'))
+const afterEdit = exportKeychain()
+const saved = posts.at(-1).state
+assert.equal(saved.activeId, created.id)
+const project = saved.projects.find(item => item.id === created.id)
+assert.equal(project.spec.material, 'PETG')
+assert.deepEqual(project.spec.parts, [{ ...oldPart, label: 'NOVA', holeDiameter: 7, cornerRadius: 4 }])
+board.projects = [{ ...project, spec: normalizeSpec(JSON.parse(JSON.stringify(project.spec))) }]
+keyView = await reopenKeychain()
+assert.ok(keyView.includes('Ø 7 mm · R 4 mm'))
+assert.ok(keyView.includes('4.3 cm³'))
+assert.ok(hosts.some(e => e.type === 'input' && e.props.defaultValue === 'NOVA'))
+assert.deepEqual(exportKeychain(), afterEdit)
+console.log('PASS saved keychain edit updates the preview and reopens with byte-identical STL')
+
+// Inspect the downloaded STL independently of the compiler's own bounds and volume.
+function checkPlate(bytes, diameter, radius, glyphs) {
+  const bottom = []
+  const tops = []
+  assert.equal(bytes.length, 84 + 50 * bytes.readUInt32LE(80))
+  for (let pos = 84; pos < bytes.length; pos += 50) {
+    const face = [0, 1, 2].map(i => [0, 1, 2].map(axis => bytes.readFloatLE(pos + 12 + 12*i + 4*axis)))
+    bottom.push(...face.filter(p => p[2] === 0))
+    if (face.every(p => Math.abs(p[2] - 4.8) < 1e-5)) tops.push(face)
+  }
+  const rim = bottom.filter(([x,y]) => Math.hypot(x+19, y) < 5)
+  assert.ok(rim.length >= 32)
+  for (const [x,y] of rim) assert.ok(Math.abs(Math.hypot(x+19, y) - diameter/2) < 1e-4)
+  for (const sx of [-1,1]) for (const sy of [-1,1]) {
+    const quadrant = bottom.map(([x,y]) => [sx*x,sy*y]).filter(([x,y]) => x > 15 && y > 5)
+    assert.equal(Math.max(...quadrant.filter(([x]) => x === 25).map(([,y]) => y)), 11-radius)
+    assert.equal(Math.max(...quadrant.filter(([,y]) => y === 11).map(([x]) => x)), 25-radius)
+    if (radius) {
+      const arc = quadrant.filter(([x,y]) => x >= 25-radius && y >= 11-radius)
+      assert.ok(new Set(arc.map(([x]) => x)).size > 4)
+      for (const [x,y] of arc) assert.ok(Math.abs(Math.hypot(x-25+radius,y-11+radius)-radius) < 1e-4)
+    }
+  }
+  // Sample the top surface at each letter pixel; a changed label in JSON alone cannot pass.
+  for (const [i, rows] of glyphs.entries()) {
+    for (const [row,bits] of rows.entries()) for (let col=0; col<3; col++) {
+      const x = 4 + (4*i + col - (4*glyphs.length-2)/2)*2 + 0.07
+      const y = (2-row)*2 + 0.11
+      const raised = tops.some(face => face.every(([ax,ay], j) => {
+        const [bx,by] = face[(j+1)%3]
+        return (bx-ax)*(y-ay) - (by-ay)*(x-ax) >= -1e-6
+      }))
+      assert.equal(raised, bits[col] === '1', `glyph ${i}, row ${row}, column ${col}`)
+    }
+  }
+}
+checkPlate(beforeEdit, 5, 0, [
+  ['111','100','110','100','100'], ['110','101','101','101','110'], ['111','100','110','100','111'],
+])
+checkPlate(afterEdit, 7, 4, [
+  ['101','111','111','111','101'], ['010','101','101','101','010'],
+  ['101','101','101','101','010'], ['010','101','111','101','101'],
+])
+console.log('PASS downloaded STL contains FDE then NOVA relief, a 5 then 7 mm hole and four R4 arcs')
 
 console.log('PASS all pages:', ['总览', '灵感', '设计', '作品', '打印机'].join(' → '))
 process.exit(0)
