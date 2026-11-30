@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.6
+
+- Keep idea-card modelling in its project, validate sizes and repair magnet blanks
+
 ## 0.8.5
 
 - Preview and save cached community STL models within Projects
