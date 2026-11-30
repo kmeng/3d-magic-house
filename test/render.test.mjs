@@ -448,13 +448,27 @@ await renderTree(root, out)
 view = out.join('\n')
 expectAll(view, [['oversized volume', '720.0 cm³'], ['oversize warning', '超出打印范围'], ['oversize amount', '+44 mm']], 'the oversized design')
 
+const invalidApply = buttons('用这个尺寸')[0]
+if (!invalidApply?.props.disabled) throw new Error('oversized dimensions can still be applied')
+if (!buttons('让 AI 帮我建模')[0]?.props.disabled) throw new Error('oversized dimensions can reach AI modelling')
+const beforeInvalidSave = posts.length
+invalidApply.props.onClick()
+await renderTree(root, out)
+if (posts.length !== beforeInvalidSave) throw new Error('oversized dimensions were saved')
+lengthInput.props.onChange({ target: { value: '' } })
+await renderTree(root, out)
+if (!buttons('用这个尺寸')[0]?.props.disabled) throw new Error('an empty dimension can still be applied')
+lengthInput.props.onChange({ target: { value: '256' } })
+await renderTree(root, out)
+
 const sphereButton = hosts.find(entry => entry.type === 'button' && textOf(entry) === '球')
 if (!sphereButton) throw new Error('no sphere shape button')
 sphereButton.props.onClick()
 await renderTree(root, out)
 view = out.join('\n')
-expectAll(view, [['sphere volume', '377.0 cm³']], 'the sphere design')
-console.log('PASS design: viewport paints, 300 mm flags 超出打印范围 +44 mm, the sphere recomputes 377.0 cm³')
+
+expectAll(view, [['sphere volume', '323.4 cm³']], 'the sphere design')
+console.log('PASS design: viewport paints, 300 mm flags 超出打印范围 +44 mm, the sphere recomputes 323.4 cm³')
 
 const applySize = buttons('用这个尺寸')[0]
 if (!applySize) throw new Error('the design page offers no 用这个尺寸 action for the active project')
@@ -462,7 +476,7 @@ applySize.props.onClick()
 await renderTree(root, out)
 const sized = posts.at(-1).state
 const stored = (sized.projects || []).find(project => project.size)
-if (!stored || stored.size.shape !== 'sphere' || stored.size.w !== 300) throw new Error('the size did not land on the active project')
+if (!stored || stored.size.shape !== 'sphere' || stored.size.w !== 256) throw new Error('the size did not land on the active project')
 if (stored.status !== 'design') throw new Error('applying a size should move an idea to design, got ' + stored.status)
 console.log('PASS design: the size is stored on the active project and the stage advances')
 
@@ -558,7 +572,7 @@ expectAll(view, [
   ['checklist', '打印前检查'],
   ['checked copy', 'PEI 打印板装好了'],
   ['safety', '安全四条'],
-  ['size on the row', '球 300×60×40 mm'],
+  ['size on the row', '球 256×60×40 mm'],
 ], 'the projects page')
 
 assert.ok(view.includes('60 × 40 × 16 mm'))
@@ -650,6 +664,21 @@ if (!created.size || created.size.shape !== 'box' || created.size.w !== 50) thro
 if (created.status !== 'design') throw new Error('a card with a size should start in design, got ' + created.status)
 if (bridged.activeId !== created.id) throw new Error('the new project is not the active one')
 console.log('PASS bridge: an idea card seeds the project size, becomes active and opens Design')
+const cardModel = buttons('让 AI 帮我建模')[0]
+assert.ok(cardModel)
+assert.ok(view.indexOf('让 AI 帮我建模') < view.indexOf('视口'))
+assert.ok(view.indexOf('用这个尺寸') < view.indexOf('视口'))
+cardModel.props.onClick()
+await renderTree(root, out)
+assert.ok(out.join('\n').includes('来自灵感卡'))
+const cardRequest = posts.findLast(post => post.idea)
+assert.equal(cardRequest.idea.id, 'keychain')
+assert.ok(cardRequest.idea.steps.length > 0)
+const modelledBoard = posts.findLast(post => post.state).state
+assert.equal(modelledBoard.activeId, created.id)
+assert.equal(modelledBoard.projects.length, bridged.projects.length)
+assert.equal(modelledBoard.projects.find(project => project.id === created.id).ideaId, 'keychain')
+
 
 // Reopen the panel on a pre-parameter keychain, as a user upgrading the plugin would.
 const oldPart = { id: 'plate', shape: 'keychain', label: 'FDE', color: '#4D6BFE',

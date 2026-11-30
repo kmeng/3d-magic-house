@@ -146,6 +146,7 @@ window.__ModuleLoader__.load({
       'view3dSolid': '实心约',
       'view3dFits': '装得下',
       'view3dOver': '超出打印范围',
+      'view3dRange': '长、宽、高都必须在 4–256 mm 之间',
       'view3dAdd': '按这个尺寸加进清单',
       'view3dAsk': '让 AI 帮我建模',
       'view3dIso': '等轴',
@@ -278,7 +279,7 @@ window.__ModuleLoader__.load({
       'aiAdjustDone': '已按你的要求修改',
       'aiAdjustError': '修改失败',
       'design.fromIdea': '来自灵感卡',
-      'design.ideaHint': '下面的形状和尺寸已经按这张卡预置好了，按孩子的想法随便改，改完点「用这个尺寸」就记到这件作品上。',
+      'design.ideaHint': '量尺寸时会带入这张卡的推荐尺寸。',
       'view3dExpand': '放大',
       'view3dShrink': '缩小'
     }
@@ -405,6 +406,7 @@ window.__ModuleLoader__.load({
       'view3dSolid': 'solid',
       'view3dFits': 'Fits',
       'view3dOver': 'Larger than the printer',
+      'view3dRange': 'Length, width and height must each be between 4 and 256 mm',
       'view3dAdd': 'Add this size to my list',
       'view3dAsk': 'Let the AI model it',
       'view3dIso': 'Iso',
@@ -537,7 +539,7 @@ window.__ModuleLoader__.load({
       'aiAdjustDone': 'Adjusted as requested',
       'aiAdjustError': 'Adjustment failed',
       'design.fromIdea': 'From the idea card',
-      'design.ideaHint': 'The shape and size below are already seeded from this card. Change them however you like, then press Use this size to store it on the project.',
+      'design.ideaHint': 'The card’s suggested dimensions are used as the starting point for measuring.',
       'view3dExpand': 'Expand',
       'view3dShrink': 'Shrink'
     }
@@ -1776,6 +1778,12 @@ window.__ModuleLoader__.load({
         h('p', { className: 'mh-hint', role: 'status' }, T(props.geometry.mesh ? 'aiPrintHint' : props.geometry.error ? 'meshUnavailable' : 'meshLoading')))
     }
 
+    function validDesignSize(design) {
+      return ['w', 'd', 'h'].every(function (key) {
+        return Number.isFinite(design[key]) && design[key] >= 4 && design[key] <= BED_SIZE
+      })
+    }
+
     function Model3DCard(props) {
       var [design, setDesign] = useState({ shape: 'box', w: 80, d: 60, h: 40 })
       var [camera, setCamera] = useState({ yaw: -0.85, pitch: 0.44, zoom: 1 })
@@ -1785,7 +1793,7 @@ window.__ModuleLoader__.load({
       var [tick, setTick] = useState(0)
       var canvasRef = useRef(null)
       var dragRef = useRef(null)
-      var fits = design.w <= BED_SIZE && design.d <= BED_SIZE && design.h <= BED_SIZE
+      var fits = validDesignSize(design)
       var manualGeometry = useGeometry(!props.spec && fits
         ? [Object.assign({}, design, { x: 0, y: 0, z: 0 })] : null)
       var geometry = props.spec ? props.geometry : manualGeometry
@@ -1882,7 +1890,8 @@ window.__ModuleLoader__.load({
       // Follow the project the child picked: a stored size becomes the shape here.
       useEffect(function () {
         var stored = props.active && props.active.size ? props.active.size : null
-        if (stored) setDesign({ shape: stored.shape, w: stored.w, d: stored.d, h: stored.h })
+        setDesign(stored ? { shape: stored.shape, w: stored.w, d: stored.d, h: stored.h }
+          : { shape: 'box', w: 80, d: 60, h: 40 })
       }, [props.activeId])
 
       var startDrag = function (event) {
@@ -1903,12 +1912,10 @@ window.__ModuleLoader__.load({
       }
 
       var setSize = function (key, value) {
-        var parsed = Math.round(Number(value))
-        if (!Number.isFinite(parsed)) return
-        var clamped = Math.max(5, Math.min(400, parsed))
+        var parsed = value === '' ? '' : Number(value)
         setDesign(function (current) {
           var next = Object.assign({}, current)
-          next[key] = clamped
+          next[key] = parsed
           return next
         })
       }
@@ -1920,9 +1927,7 @@ window.__ModuleLoader__.load({
         setCamera({ yaw: yaw, pitch: pitch, zoom: zoom })
       }
 
-      var spec = props.spec || null
-      return h('div', { className: 'mh-card mh-3d' },
-        h('div', {
+      var viewport = h('div', {
           className: 'mh-canvasWrap mh-viewport',
           'data-testid': 'magic-canvas-wrap',
           'data-expanded': expanded ? 'true' : 'false'
@@ -1955,8 +1960,8 @@ window.__ModuleLoader__.load({
             onPointerUp: endDrag,
             onPointerCancel: endDrag,
             onPointerLeave: endDrag
-          })),
-        h('p', { className: 'mh-hint' }, T('view3dHint')),
+          }))
+      return h('div', { className: 'mh-card mh-3d' },
         spec === null ? h('div', { className: 'mh-3dRow' },
           h('span', { className: 'mh-hint' }, T('view3dShape')),
           h('span', { className: 'mh-seg' }, SHAPES.map(function (shape) {
@@ -1979,9 +1984,10 @@ window.__ModuleLoader__.load({
               h('input', {
                 className: 'mh-number',
                 type: 'number',
-                min: 5,
-                max: 400,
-                step: 5,
+                min: 4,
+                max: BED_SIZE,
+                step: 'any',
+                'aria-invalid': !Number.isFinite(design[key]) || design[key] < 4 || design[key] > BED_SIZE,
                 value: design[key],
                 'aria-label': label,
                 onChange: function (event) { setSize(key, event.target.value) }
@@ -1991,21 +1997,23 @@ window.__ModuleLoader__.load({
         (spec === null || geometry.mesh) ? h('div', { className: 'mh-hud' },
           h('span', null, T('view3dVolume') + ' ', h('b', null, volume.toFixed(1) + ' cm³')),
           h('span', null, T('view3dSolid') + ' ', h('b', null, (volume * PLA_GRAMS_PER_CM3).toFixed(0) + ' g')),
-          h('span', { className: fits ? 'mh-ok' : 'mh-warn' },
-            spec ? (geometry.mesh ? T('view3dFits') : '')
-              : fits ? T('view3dFits') : T('view3dOver') + ' +' + over + ' mm'),
+          spec || fits ? h('span', { className: 'mh-ok' }, T('view3dFits')) : null,
           progress !== null
             ? h('span', null, T('view3dProgress') + ' ', h('b', null, progress + '%'))
             : null) : null,
-        spec === null ? h('p', { className: 'mh-hint' }, T('view3dEstimate')) : null,
+        spec === null && !fits ? h('p', { className: 'mh-warn', role: 'status' },
+          over > 0 ? T('view3dOver') + ' +' + over + ' mm. ' + T('view3dRange') : T('view3dRange')) : null,
         spec === null ? h('div', { className: 'mh-cardActions' },
-          h(Button, { variant: 'primary', onClick: function () { props.onAdd(design) } },
+          h(Button, { variant: 'primary', disabled: !fits, onClick: function () { if (fits) props.onAdd(design) } },
             active ? T('view3dApply') : T('view3dAdd')),
-          h(Button, { onClick: function () { props.onAsk(design) } }, T('view3dAsk')),
-          h(Button, { disabled: !manualGeometry.mesh, onClick: function () {
-            if (manualGeometry.mesh) downloadStl(designTitle(design), manualGeometry.mesh)
+          props.onAsk ? h(Button, { disabled: !fits, onClick: function () { if (fits) props.onAsk(design) } }, T('view3dAsk')) : null,
+          h(Button, { disabled: !fits || !manualGeometry.mesh, onClick: function () {
+            if (fits && manualGeometry.mesh) downloadStl(designTitle(design), manualGeometry.mesh)
           } }, T('aiDownload')),
-          manualGeometry.error ? h('p', { className: 'mh-hint', role: 'status' }, T('meshUnavailable')) : null) : null)
+          manualGeometry.error ? h('p', { className: 'mh-hint', role: 'status' }, T('meshUnavailable')) : null) : null,
+        viewport,
+        h('p', { className: 'mh-hint' }, T('view3dHint')),
+        spec === null ? h('p', { className: 'mh-hint' }, T('view3dEstimate')) : null)
     }
 
 
@@ -2462,6 +2470,7 @@ window.__ModuleLoader__.load({
       var [level, setLevel] = useState(0)
       var [ai, setAi] = useState({ phase: 'idle', spec: null, source: '', error: '', selected: 0, forId: null, adjusting: false, adjustError: '', adjustDone: false })
       var [petSize, setPetSize] = useState('normal')
+      var scrollRef = useRef(null)
       var lastIdea = useRef(null)
       var modelRuns = useRef(new Map())
       var geometry = useGeometry(page === 'design' && ai.spec ? ai.spec.parts : null)
@@ -2484,6 +2493,10 @@ window.__ModuleLoader__.load({
         rememberPage(next)
         setPage(next)
       }
+
+      useEffect(function () {
+        if (page === 'design' && scrollRef.current) scrollRef.current.scrollTop = 0
+      }, [page])
 
       var doSpin = function () {
         var spins = (workshop.ideas && workshop.ideas.spins) || null
@@ -2526,6 +2539,7 @@ window.__ModuleLoader__.load({
       }
 
       var applySize = function (design) {
+        if (!validDesignSize(design)) return
         var size = { shape: design.shape, w: design.w, d: design.d, h: design.h }
         var now = new Date().toISOString()
         var created = newId('p')
@@ -2634,7 +2648,7 @@ window.__ModuleLoader__.load({
         void startModel({
           title: active.title,
           tag: active.note || '',
-          steps: card ? (card.steps || []) : [],
+          steps: card ? (cardText(card).steps || []) : [],
           emoji: active.emoji || '✨',
           ideaId: active.ideaId || null,
           size: active.size || null
@@ -2934,7 +2948,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mh-context' },
             h(Kicker, null, T('overview.nowHeading')),
             active ? h('b', null, active.title) : h('span', { className: 'mh-hint' }, T('overview.noActive')),
-            active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null),
+            active ? h('span', { className: 'mh-pill', 'data-state': active.status }, T('stage.' + active.status)) : null,
+            h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue'))),
           activeCard === null
             ? null
             : h('section', { className: 'mh-card mh-brief' },
@@ -2942,7 +2957,9 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'mh-emoji', 'aria-hidden': true }, activeCard.emoji),
                 h('div', { className: 'mh-briefTitle' },
                   h(Kicker, null, T('design.fromIdea')),
-                  h('b', null, cardText(activeCard).title))),
+                  h('b', null, cardText(activeCard).title)),
+                h(Button, { variant: 'primary', disabled: ai.phase === 'thinking' || ai.phase === 'building',
+                  onClick: reroll }, T('aiModel'))),
               h('p', { className: 'mh-hint' }, cardText(activeCard).tag),
               h('ol', { className: 'mh-steps' }, (cardText(activeCard).steps || []).map(function (step, stepAt) {
                 return h('li', { key: stepAt }, step)
@@ -3000,7 +3017,7 @@ window.__ModuleLoader__.load({
               ? livePrint.progress
               : null,
             onAdd: applySize,
-            onAsk: function (design) {
+            onAsk: activeCard ? null : function (design) {
               void startModel({
                 title: designTitle(design),
                 tag: '孩子自己设的尺寸：' + sizeLabel(design),
@@ -3009,9 +3026,7 @@ window.__ModuleLoader__.load({
                 size: design
               })
             }
-          }),
-          h('div', { className: 'mh-cardActions' },
-            h(Button, { onClick: function () { navigate('projects') } }, T('overview.goQueue'))))
+          }))
       }
 
       var projectsPage = function () {
@@ -3061,7 +3076,7 @@ window.__ModuleLoader__.load({
             h(Button, { onClick: workshop.load }, T('refresh'))),
           h('p', { className: 'mh-sub' }, T('sub'))),
         h(Nav, { page: page, done: done, onNavigate: navigate }),
-        h('div', { className: 'mh-scroll' },
+        h('div', { className: 'mh-scroll', ref: scrollRef },
           h('div', { className: 'mh-inner' },
             workshop.problem ? h('p', { className: 'mh-banner', role: 'alert' },
               workshop.problem + ' ',
@@ -3197,7 +3212,7 @@ window.__ModuleLoader__.load({
       '.mh-meta{display:flex;gap:12px;flex-wrap:wrap;color:var(--mh-muted);font-size:11px;font-family:var(--mh-mono)}',
       '.mh-steps{margin:8px 0 0;padding-inline-start:18px;font-size:13px;display:flex;flex-direction:column;gap:4px}',
       '.mh-brief{display:flex;flex-direction:column;gap:6px;border-color:var(--mh-brand)}',
-      '.mh-briefHead{display:flex;align-items:center;gap:10px}',
+      '.mh-briefHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mh-briefHead>.mh-btn{margin-inline-start:auto}',
       '.mh-briefTitle{display:flex;flex-direction:column;gap:2px;min-width:0}',
       '.mh-briefNote{margin-top:2px;font-family:var(--mh-mono)}',
       '.mh-ai{display:flex;flex-direction:column;gap:10px;border-color:var(--mh-brand)}',

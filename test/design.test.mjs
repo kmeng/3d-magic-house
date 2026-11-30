@@ -4,7 +4,7 @@
  *
  * Run: node test/design.test.mjs   (or `npm test`)
  */
-const { designFor, normalizeSpec, normalizeIdea, normalizeHint, extractJson } = await import(
+const { adjustFor, designFor, normalizeSpec, normalizeIdea, normalizeHint, extractJson } = await import(
   new URL('../lib/design.js', import.meta.url).href
 )
 
@@ -55,6 +55,18 @@ console.log('PASS idea and size hints')
 
 // ── no model: the local composer still answers ────────────────────────────
 const noModel = { get: () => null }
+const magnet = await adjustFor(noModel, {
+  spec: { name: '冰箱贴全家福', material: 'PETG', parts: [
+    { id: 'blank', shape: 'box', w: 40, d: 40, h: 5, color: '#4D6BFE' },
+  ] },
+  instruction: '只是一个方块不能算冰箱贴，应该增加一些图案，还应该有可以放磁铁的地方',
+})
+if (magnet.error || magnet.spec.parts[0].shape !== 'magnet' ||
+    magnet.spec.parts[0].color !== '#4D6BFE' || magnet.spec.material !== 'PETG') {
+  throw new Error('a saved magnet blank should upgrade to the patterned template with a magnet pocket')
+}
+console.log('PASS saved magnet blank upgrades to four patterned magnets')
+
 const local = await designFor(noModel, { idea: { title: '夜光灯罩', tag: '罩在小灯串上' }, size: { shape: 'cylinder', w: 70, d: 70, h: 90 } })
 if (local.source !== 'local') throw new Error('without a model the source must be local')
 if (!local.spec || local.spec.parts.length < 1) throw new Error('the local composer produced nothing')

@@ -81,7 +81,7 @@ function normalizeSize(value) {
   for (const key of ['w', 'd', 'h']) {
     const parsed = Number(value[key])
     if (!Number.isFinite(parsed)) return null
-    size[key] = Math.max(1, Math.min(400, Math.round(parsed)))
+    size[key] = Math.max(1, Math.min(400, parsed))
   }
   return {
     shape: SHAPES.includes(value.shape) ? value.shape : 'box',
