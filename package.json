@@ -1,6 +1,6 @@
 {
   "name": "dsh-3d-magic-house",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "type": "module",
   "description": "3D 造梦工场 — a DeepSeek Harness workshop for creating and editing printable models in natural language, exporting STL, and following Bambu Lab P2S prints with Jumpy the red panda.",
   "license": "MIT",

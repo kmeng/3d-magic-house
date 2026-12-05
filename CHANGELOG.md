@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.7
+
+- Refresh bilingual README with Jumpy dance demo
+- Default to 3MF, rediscover printers, and expand Jumpy's dance
+
 ## 0.8.6
 
 - Keep idea-card modelling in its project, validate sizes and repair magnet blanks
