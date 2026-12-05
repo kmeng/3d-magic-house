@@ -10,11 +10,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tls from 'node:tls'
+import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 
 const dir = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url))
 void existsSync
-const { createPrinterLink, normalizeConfig, mergePrint, splitDocuments, describe: _unused } =
+const { createPrinterLink, normalizeConfig, mergePrint, splitDocuments, printerAnnouncement } =
   await import(`${dir}/lib/printer-link.js`)
 const { buildPublish, parsePackets } = await import(`${dir}/lib/mqtt-lite.js`)
 
@@ -40,7 +41,7 @@ for (const [input, code] of rejections) {
 console.log('PASS config validation (host normalization, serial case, four rejections)')
 
 // ── mergePrint keeps earlier fields across partial reports ────────────────
-let snapshot = mergePrint(null, { gcode_state: 'RUNNING', mc_percent: 12, nozzle_temper: 218.44, bed_temper: 60 })
+let snapshot = mergePrint(null, { gcode_state: 'RUNNING', mc_percent: 12, nozzle_temper: 218.44, nozzle_diameter: '0.4', bed_temper: 60 })
 if (snapshot.state !== 'running' || snapshot.progress !== 12) throw new Error('the first report was not applied')
 if (snapshot.nozzle !== 218.4) throw new Error('nozzle was not rounded: ' + snapshot.nozzle)
 snapshot = mergePrint(snapshot, { mc_percent: 40, spd_mag: 166, spd_lvl: 3 })
@@ -55,6 +56,19 @@ if (snapshot.speedLevel !== 3) throw new Error('the speed level was not read')
 console.log('PASS report merge (deltas keep prior fields, strings and numbers coerced)')
 
 // ── payload splitting ─────────────────────────────────────────────────────
+const announcement = [
+  'NOTIFY * HTTP/1.1', 'NT: urn:bambulab-com:device:3dprinter', 'NTS: ssdp:alive',
+  'USN: 01S00C123456789', 'Location: 127.0.0.1'
+].join('\r\n')
+const discovered = printerAnnouncement(announcement, '127.0.0.1')
+assert.deepEqual(discovered, { host: '127.0.0.1', serial: good.serial })
+assert.equal(printerAnnouncement(announcement, '127.0.0.2'), null)
+assert.equal(printerAnnouncement(announcement.replace('ssdp:alive', 'ssdp:byebye'), '127.0.0.1'), null)
+assert.equal(snapshot.nozzleDiameter, 0.4)
+assert.equal(mergePrint(snapshot, { nozzle_diameter: 'unknown' }).nozzleDiameter, 0.4)
+assert.equal(mergePrint(snapshot, { nozzle_diameter: 0.6 }).nozzleDiameter, 0.6)
+console.log('PASS printer announcement validation and nozzle diameter deltas')
+
 const joined = '{"print":{"gcode_state":"IDLE"}}\u0000{"print":{"mc_percent":5}}'
 const parts = splitDocuments(joined)
 if (parts.length !== 2) throw new Error('NUL-separated documents were not split: ' + parts.length)
@@ -82,7 +96,7 @@ const server = tls.createServer({
         socket.write(Buffer.from([0x90, 0x03, 0x00, 0x01, 0x00]))
         socket.write(buildPublish({
           topic,
-          payload: JSON.stringify({ print: { gcode_state: 'RUNNING', mc_percent: 63, mc_remaining_time: 12, nozzle_temper: 220, bed_temper: 60, layer_num: 30, total_layer_num: 48, subtask_name: '夜光灯罩' } }),
+          payload: JSON.stringify({ print: { gcode_state: 'RUNNING', mc_percent: 63, mc_remaining_time: 12, nozzle_temper: 220, nozzle_diameter: '0.4', bed_temper: 60, layer_num: 30, total_layer_num: 48, subtask_name: '夜光灯罩' } }),
         }))
       }
     }
@@ -93,11 +107,18 @@ const port = server.address().port
 
 const workdir = await mkdtemp(join(tmpdir(), 'p2s-link-'))
 const file = join(workdir, 'printer.json')
-const link = createPrinterLink({ file, port, log: { warn: () => {} } })
+let announce
+const link = createPrinterLink({ file, port, log: { warn: () => {} }, listen(listener) {
+  announce = listener
+  return () => { announce = null }
+} })
 await link.load()
 if (link.status().link.state !== 'unconfigured') throw new Error('a missing config should read as unconfigured')
 
-await link.save({ host: '127.0.0.1', serial: '01S00C123456789', accessCode: '87654321' })
+await link.save({ host: '127.0.0.2', serial: '01S00C123456789', accessCode: '87654321' })
+announce({ ...discovered, serial: 'OTHER' })
+assert.equal(link.status().config.host, '127.0.0.2')
+announce(discovered)
 
 function waitFor(check, label, timeoutMs = 6000) {
   return new Promise((resolve, reject) => {
@@ -114,6 +135,9 @@ function waitFor(check, label, timeoutMs = 6000) {
 
 await waitFor(() => link.status().link.state === 'connected', 'the link to connect')
 await waitFor(() => link.status().print !== null, 'a rendered report')
+assert.equal(link.status().config.host, discovered.host)
+assert.equal(link.status().print.nozzleDiameter, 0.4)
+console.log('PASS matching printer announcement reconnects to the new address')
 
 const view = link.status()
 if (JSON.stringify(view).includes('87654321')) throw new Error('the access code leaked through status()')
@@ -133,6 +157,11 @@ if (saved.accessCode !== '87654321') throw new Error('the access code was not pe
 const mode = (await stat(file)).mode & 0o777
 if (mode !== 0o600) throw new Error('printer.json should be 0600, is ' + mode.toString(8))
 console.log('PASS credentials: persisted with mode 0600, absent from the panel status')
+
+await assert.rejects(link.save({ host: '127.0.0.1', serial: 'OTHER' }), { code: 'invalid-code' })
+await link.save({ host: '127.0.0.1' })
+assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), saved)
+console.log('PASS IP-only update preserves saved credentials for the same printer')
 
 // Reconnect: a fresh load must reuse the stored configuration.
 link.stop()

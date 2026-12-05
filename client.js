@@ -40,9 +40,10 @@ window.__ModuleLoader__.load({
       'free.create': '按描述建模',
       'community.heading': '社区模型',
       'community.upload': '投稿说明',
-      'community.notice': '模型投稿尚未开放。你可以在作品页预览社区模型，把 STL 保存到本机后再切片。',
+      'community.notice': '模型投稿尚未开放。你可以在作品页预览社区模型，把模型保存到本机后再切片。',
       'community.back': '返回社区模型',
       'community.tray': '桌面托盘',
+      'community.save3mf': '保存 3MF',
       'community.save': '保存 STL',
       'community.rotate': '旋转视角',
       'community.loading': '正在读取模型…',
@@ -106,6 +107,9 @@ window.__ModuleLoader__.load({
       'printerCodePh': '打印机屏幕上的访问码',
       'printerSave': '保存并连接',
       'printerReconnect': '重新连接',
+      'printerCodeSaved': '已保存访问码，留空继续使用',
+      'printerDiameter': '喷嘴直径',
+      'printerDiameterUnknown': '等待打印机报告',
       'printerDisconnect': '断开',
       'printerEdit': '修改',
       'printerCancel': '取消',
@@ -263,13 +267,14 @@ window.__ModuleLoader__.load({
       'aiSelectedPart': '选中的零件',
       'aiMaterial': '材料',
       'aiMaterialNote': '家里没有这种材料就选 PLA，最常用也最好打。',
-      'aiDownload': '下载 STL（直接拿去切片）',
+      'aiDownload': '下载 3MF',
+      'downloadStl': '下载 STL',
       'meshUnavailable': '无法导出此几何体。请重新建模或调整尺寸。',
       'meshLoading': '正在校验几何体…',
       'partCut': '挖空',
       'aiSave': '把这版存进清单',
       'aiSaved': '已经存进清单',
-      'aiPrintHint': '下载后拖进 Bambu Studio，选好材料和颜色→切片→打印。',
+      'aiPrintHint': '在 Bambu Studio 导入模型，确认打印机和喷嘴预设后切片。',
       'aiParts': '零件',
       'aiFailed': 'AI 没接上，先用本地拼装了一版',
       'aiKeywords': '关键词',
@@ -300,9 +305,10 @@ window.__ModuleLoader__.load({
       'free.create': 'Build from description',
       'community.heading': 'Community models',
       'community.upload': 'Model submissions',
-      'community.notice': 'Submissions are not open yet. Preview community models here and save an STL to slice locally.',
+      'community.notice': 'Submissions are not open yet. Preview community models here and save a model to slice locally.',
       'community.back': 'Back to community models',
       'community.tray': 'Desk tray',
+      'community.save3mf': 'Save 3MF',
       'community.save': 'Save STL',
       'community.rotate': 'Rotate view',
       'community.loading': 'Loading model…',
@@ -366,6 +372,9 @@ window.__ModuleLoader__.load({
       'printerCodePh': 'The code shown on the printer screen',
       'printerSave': 'Save and connect',
       'printerReconnect': 'Reconnect',
+      'printerDiameterUnknown': 'Awaiting printer report',
+      'printerDiameter': 'Nozzle diameter',
+      'printerCodeSaved': 'Saved access code will be reused if left blank',
       'printerDisconnect': 'Disconnect',
       'printerEdit': 'Edit',
       'printerCancel': 'Cancel',
@@ -523,13 +532,14 @@ window.__ModuleLoader__.load({
       'aiSelectedPart': 'Selected part',
       'aiMaterial': 'Material',
       'aiMaterialNote': 'If you do not have the material, pick PLA: the most common and the easiest to print.',
-      'aiDownload': 'Download STL (slice it)',
+      'aiDownload': 'Download 3MF',
+      'downloadStl': 'Download STL',
       'meshUnavailable': 'This solid could not be exported. Generate it again or adjust the dimensions.',
       'meshLoading': 'Validating geometry…',
       'partCut': 'Cut',
       'aiSave': 'Keep this version',
       'aiSaved': 'Saved to the board',
-      'aiPrintHint': 'Drag the STL into Bambu Studio, pick material and colour, slice, print.',
+      'aiPrintHint': 'Import the model into Bambu Studio and check the printer and nozzle preset before slicing.',
       'aiParts': 'Parts',
       'aiFailed': 'The AI did not answer, so a local assembly was built',
       'aiKeywords': 'keywords',
@@ -765,12 +775,14 @@ window.__ModuleLoader__.load({
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify(body)
         }).then(readJson).then(function (next) {
-          if (!live.current) return
+          if (!live.current) return false
           setView(next)
           setProblem('')
+          return true
         }).catch(function (error) {
           if (live.current) setProblem(error && error.message ? error.message : String(error))
-        }).then(function () {
+          return false
+        }).finally(function () {
           if (live.current) setBusy(false)
         })
       }
@@ -1502,15 +1514,89 @@ window.__ModuleLoader__.load({
       return new Blob([buffer], { type: 'model/stl' })
     }
 
-    function downloadStl(name, mesh) {
-      return saveStlBlob(name, buildStl(mesh))
+    // Store the three OPC parts of a geometry-only 3MF. Bambu Studio then uses
+    // the active printer and process presets instead of importing a nozzle preset.
+    function zipModel(files) {
+      var encoder = new TextEncoder()
+      var chunks = []
+      var directory = []
+      var offset = 0
+      var directorySize = 0
+      for (var [path, xml] of Object.entries(files)) {
+        var name = encoder.encode(path)
+        var data = encoder.encode(xml)
+        var crc = -1
+        for (var byte of data) {
+          crc ^= byte
+          for (var bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0)
+        }
+        crc ^= -1
+
+        var local = new DataView(new ArrayBuffer(30))
+        local.setUint32(0, 0x04034b50, true)
+        local.setUint16(4, 20, true)
+        local.setUint16(12, 33, true) // DOS date: 1980-01-01
+        local.setUint32(14, crc, true)
+        local.setUint32(18, data.length, true)
+        local.setUint32(22, data.length, true)
+        local.setUint16(26, name.length, true)
+        chunks.push(local.buffer, name, data)
+
+        var entry = new DataView(new ArrayBuffer(46))
+        entry.setUint32(0, 0x02014b50, true)
+        entry.setUint16(4, 20, true)
+        new Uint8Array(entry.buffer, 6, 26).set(new Uint8Array(local.buffer, 4, 26))
+        entry.setUint32(42, offset, true)
+        directory.push(entry.buffer, name)
+        directorySize += entry.byteLength + name.length
+        offset += local.byteLength + name.length + data.length
+      }
+
+      var end = new DataView(new ArrayBuffer(22))
+      end.setUint32(0, 0x06054b50, true)
+      end.setUint16(8, directory.length / 2, true)
+      end.setUint16(10, directory.length / 2, true)
+      end.setUint32(12, directorySize, true)
+      end.setUint32(16, offset, true)
+      return new Blob(chunks.concat(directory, end.buffer), { type: 'model/3mf' })
     }
 
-    function saveStlBlob(name, blob) {
+    function download3mf(name, mesh) {
+      var vertices = []
+      for (var i = 0; i < mesh.vertices.length; i += 3) {
+        vertices.push('<vertex x="' + mesh.vertices[i] + '" y="' + mesh.vertices[i + 1] + '" z="' + mesh.vertices[i + 2] + '"/>')
+      }
+      var triangles = []
+      for (var j = 0; j < mesh.indices.length; j += 3) {
+        triangles.push('<triangle v1="' + mesh.indices[j] + '" v2="' + mesh.indices[j + 1] + '" v3="' + mesh.indices[j + 2] + '"/>')
+      }
+      var model = '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">' +
+        '<resources><object id="1" type="model"><mesh><vertices>' + vertices.join('') +
+        '</vertices><triangles>' + triangles.join('') + '</triangles></mesh></object></resources>' +
+        '<build><item objectid="1"/></build></model>'
+      return saveModelBlob(name, '.3mf', zipModel({
+        '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
+        '_rels/.rels': '<?xml version="1.0" encoding="UTF-8"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel" Target="/3D/3dmodel.model"/>' +
+          '</Relationships>',
+        '3D/3dmodel.model': model
+      }))
+    }
+
+    function downloadStl(name, mesh) {
+      return saveModelBlob(name, '.stl', buildStl(mesh))
+    }
+
+    function saveModelBlob(name, extension, blob) {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = (name || 'magic-house').replace(/[\\/:*?"<>|]+/g, '-') + '.stl'
+      link.download = (name || 'magic-house').replace(/[\\/:*?"<>|]+/g, '-') + extension
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -1552,13 +1638,26 @@ window.__ModuleLoader__.load({
       var size = max.map(function (value, axis) { return value - min[axis] })
       var span = Math.max.apply(null, size)
       if (!(span > 0) || !Number.isFinite(span)) throw new Error('Empty geometry')
+      var sourceVertices = []
+      var sourceIndices = []
+      var vertexIndex = new Map()
+      for (var j = 0; j < vertices.length; j += 3) {
+        var vertex = vertices.slice(j, j + 3)
+        var key = vertex.join(',')
+        if (!vertexIndex.has(key)) {
+          vertexIndex.set(key, sourceVertices.length / 3)
+          sourceVertices.push.apply(sourceVertices, vertex)
+        }
+        sourceIndices.push(vertexIndex.get(key))
+      }
       var indices = []
       for (var i = 0; i < vertices.length; i++) {
         var axis = i % 3
         vertices[i] = ((vertices[i] - min[axis]) / span - 0.5 * size[axis] / span) * 100
         if (!axis) indices.push(i / 3)
       }
-      return { vertices: vertices, indices: indices, surfaces: [{ end: indices.length }], size: size }
+      return { vertices: vertices, indices: indices, surfaces: [{ end: indices.length }], size: size,
+        source: { vertices: sourceVertices, indices: sourceIndices } }
     }
 
     function CommunityLibrary() {
@@ -1638,8 +1737,11 @@ window.__ModuleLoader__.load({
               mesh ? h('p', { className: 'mh-hint' }, mesh.size.map(function (n) { return +n.toFixed(2) }).join(' × ') + ' mm') : null,
               h('div', { className: 'mh-cardActions' },
                 mesh ? h(Button, { onClick: function () { rotate(function (angle) { return angle + Math.PI / 4 }) } }, T('community.rotate')) : null,
-                h(Button, { variant: 'primary', onClick: function () {
-                  saveStlBlob(model.name, new Blob([current.bytes], { type: 'model/stl' }))
+                mesh ? h(Button, { variant: 'primary', onClick: function () {
+                  download3mf(model.name, mesh.source)
+                } }, T('community.save3mf')) : null,
+                h(Button, { variant: mesh ? undefined : 'primary', onClick: function () {
+                  saveModelBlob(model.name, '.stl', new Blob([current.bytes], { type: 'model/stl' }))
                 } }, T('community.save')))) : null))
     }
 
@@ -1772,9 +1874,12 @@ window.__ModuleLoader__.load({
         props.adjustDone ? h('p', { className: 'mh-hint', style: { color: '#4FB06D' } }, T('aiAdjustDone')) : null,
         h('div', { className: 'mh-cardActions' },
           h(Button, { variant: 'primary', disabled: !props.geometry.mesh, onClick: props.onDownload }, T('aiDownload')),
+          h(Button, { disabled: !props.geometry.mesh, onClick: props.onDownloadStl }, T('downloadStl')),
           h(Button, { onClick: props.onSave }, T('aiSave')),
           h(Button, { onClick: props.onReroll }, T('aiAgain')),
           h(Button, { onClick: props.onManual }, T('aiManual'))),
+        props.nozzleDiameter != null ? h('p', { className: 'mh-hint' },
+          T('printerDiameter') + ' Ø ' + props.nozzleDiameter + ' mm') : null,
         h('p', { className: 'mh-hint', role: 'status' }, T(props.geometry.mesh ? 'aiPrintHint' : props.geometry.error ? 'meshUnavailable' : 'meshLoading')))
     }
 
@@ -2008,8 +2113,11 @@ window.__ModuleLoader__.load({
             active ? T('view3dApply') : T('view3dAdd')),
           props.onAsk ? h(Button, { disabled: !fits, onClick: function () { if (fits) props.onAsk(design) } }, T('view3dAsk')) : null,
           h(Button, { disabled: !fits || !manualGeometry.mesh, onClick: function () {
-            if (fits && manualGeometry.mesh) downloadStl(designTitle(design), manualGeometry.mesh)
+            if (fits && manualGeometry.mesh) download3mf(designTitle(design), manualGeometry.mesh)
           } }, T('aiDownload')),
+          h(Button, { disabled: !fits || !manualGeometry.mesh, onClick: function () {
+            if (fits && manualGeometry.mesh) downloadStl(designTitle(design), manualGeometry.mesh)
+          } }, T('downloadStl')),
           manualGeometry.error ? h('p', { className: 'mh-hint', role: 'status' }, T('meshUnavailable')) : null) : null,
         viewport,
         h('p', { className: 'mh-hint' }, T('view3dHint')),
@@ -2045,6 +2153,39 @@ window.__ModuleLoader__.load({
       sleepy: { row: 3, fps: 3, frames: [0,1,2,3,2,1] },
       poke: { row: 3, fps: 6, frames: [4,5,6,6,7,7,5,4] },
       dizzy: { row: 3, fps: 4, frames: [8,8,9,10,10,11,11,9] }
+    }
+
+    var sin = Math.sin
+
+    // Each move returns [horizontal offset, lift, tilt, width, height].
+    // All motions arrive back at the ground line when the phrase ends.
+    var PET_MOVES = [
+      function bounce(p) { return [0, 15 * Math.abs(sin(p)), 0, 1, 1] },
+      function sway(p) { return [20 * sin(p / 2), 0, 0.18 * sin(p / 2), 1, 1] },
+      function twist(p) { return [0, 2 * Math.abs(sin(p)), 0.23 * sin(p * 2), 1 + 0.08 * sin(p), 1] },
+      function jump(p, s) { return [0, (24 + s * 6) * Math.pow(Math.abs(sin(p / 2)), 1.5), 0, 1, 1] },
+      function spin(p) { return [0, 5 * Math.abs(sin(p)), 0, Math.cos(p / 2), 1] },
+      function tiptoe(p) { return [4 * sin(p), 3 * Math.abs(sin(p * 2)), 0.06 * sin(p), 1, 1 + 0.07 * Math.abs(sin(p))] },
+      function sidestep(p) { return [30 * sin(p / 2), 9 * Math.abs(sin(p)), 0, 1, 1] },
+      function bow(p) { return [0, 0, 0.36 * Math.pow(sin(p / 2), 2), 1, 1 - 0.2 * Math.pow(sin(p / 2), 2)] },
+      function moonwalk(p) { return [30 * sin(p / 4), 2 * Math.abs(sin(p * 2)), -0.11 * sin(p / 4), 1, 1] },
+      function squat(p) { return [0, 0, 0, 1 + 0.16 * Math.abs(sin(p / 2)), 1 - 0.25 * Math.abs(sin(p / 2))] },
+      function pendulum(p) { return [10 * sin(p / 4), 5 * Math.abs(sin(p / 4)), 0.4 * sin(p / 4), 1, 1] },
+      function zigzag(p) { return [23 * sin(p / 2), 20 * Math.pow(sin(p / 2), 2), -0.24 * sin(p / 2), 1, 1] }
+    ]
+
+    function nextPetMove(bag, previous) {
+      if (bag.length === 0) {
+        PET_MOVES.forEach(function (move) { bag.push(move) })
+        for (var i = bag.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1))
+          var move = bag[i]
+          bag[i] = bag[j]
+          bag[j] = move
+        }
+        if (bag[bag.length - 1] === previous) bag.unshift(bag.pop())
+      }
+      return bag.pop()
     }
 
     /** Which face to wear: the printer's state first, a poke overrides briefly. */
@@ -2108,6 +2249,10 @@ window.__ModuleLoader__.load({
         var beat = 0
         var previous = { reports: snapshot.reports, progress: snapshot.progress, at: null }
         var danceBeats = 0
+        var phraseStart = 0
+        var phraseLength = 4
+        var moveBag = []
+        var danceMove = nextPetMove(moveBag, null)
         var illustration = null
         var disposed = false
         var speed = 0.6
@@ -2147,8 +2292,17 @@ window.__ModuleLoader__.load({
             var exposure = running ? danceBeats * 3 : clock * clip.fps
             var frameIndex = reduced ? 0 : Math.floor(exposure) % clip.frames.length
             // Every drawing has the same ground line at y=244 in its 256px cell.
+            var pose = running && !reduced ? danceMove((danceBeats - phraseStart) * Math.PI, speed) : [0, 0, 0, 1, 1]
+            var tilt = pose[2]
+            var cos = Math.cos(tilt)
+            var angleSin = Math.sin(tilt)
+            context.save()
+            context.setTransform(ratio * scale * cos * pose[3], ratio * scale * angleSin * pose[3],
+              -ratio * scale * angleSin * pose[4], ratio * scale * cos * pose[4],
+              ratio * scale * (cx + pose[0]), ratio * scale * (groundY - pose[1]))
             context.drawImage(illustration, clip.frames[frameIndex] * cell, clip.row * cell, cell, cell,
-              cx - 82, groundY - 164 * 244 / 256, 164, 164)
+              -82, -164 * 244 / 256, 164, 164)
+            context.restore()
           } else {
             context.save()
             context.fillStyle = ink
@@ -2273,6 +2427,11 @@ window.__ModuleLoader__.load({
             beatsPerSecond = 1.3 + speed * 2.2
             danceBeats += delta * beatsPerSecond
             beat = danceBeats % 1
+            if (danceBeats - phraseStart >= phraseLength) {
+              phraseStart += phraseLength
+              phraseLength = Math.random() < 0.5 ? 4 : 8
+              danceMove = nextPetMove(moveBag, danceMove)
+            }
           }
 
           draw()
@@ -2356,12 +2515,15 @@ window.__ModuleLoader__.load({
       var print = view ? view.print : null
 
       var submit = function () {
-        if (form.host.trim() === '' || form.serial.trim() === '' || form.code.trim() === '') {
+        var serial = form.serial.trim().toUpperCase()
+        var reuseCode = config && config.hasCode && serial === config.serial
+        if (!form.host.trim() || !serial || (!reuseCode && !form.code.trim())) {
           setLocalProblem(T('printerInvalid'))
           return
         }
         setLocalProblem('')
-        void printer.post({ host: form.host, serial: form.serial, accessCode: form.code }).then(function () {
+        void printer.post({ host: form.host, serial: form.serial, accessCode: form.code }).then(function (saved) {
+          if (!saved) return
           setEditing(false)
           setForm({ host: '', serial: '', code: '' })
         })
@@ -2398,7 +2560,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mh-form mh-formConsole' },
             field('host', T('printerHost'), T('printerHostPh')),
             field('serial', T('printerSerial'), T('printerSerialPh')),
-            field('code', T('printerCode'), T('printerCodePh'), 'password')),
+            field('code', T('printerCode'), T(config && config.hasCode && form.serial.trim().toUpperCase() === config.serial
+              ? 'printerCodeSaved' : 'printerCodePh'), 'password')),
           h('div', { className: 'mh-cardActions' },
             h(Button, { variant: 'primary', disabled: printer.busy, onClick: submit }, T('printerSave')),
             config !== null ? h(Button, { onClick: function () { setEditing(false) } }, T('printerCancel')) : null),
@@ -2438,6 +2601,11 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mh-deviceJob' }, print.job || T('printer.noJob')),
               h('div', { className: 'mh-hudRow' },
                 h(Metric, {
+                  label: T('printerDiameter'),
+                  value: print.nozzleDiameter != null ? String(print.nozzleDiameter) : T('printerDiameterUnknown'),
+                  unit: print.nozzleDiameter != null ? 'mm' : undefined
+                }),
+                h(Metric, {
                   label: T('printerLayer'),
                   value: typeof print.layer === 'number' ? print.layer + '/' + (typeof print.layers === 'number' ? print.layers : '–') : '—'
                 }),
@@ -2457,7 +2625,11 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mh-spacer' }),
           h(Button, { onClick: function () { void printer.post({ action: 'reconnect' }) } }, T('printerReconnect')),
           h(Button, { onClick: function () { void printer.post({ action: 'disconnect' }) } }, T('printerDisconnect')),
-          h(Button, { onClick: function () { setEditing(true) } }, T('printerEdit'))))
+          h(Button, { onClick: function () {
+            setLocalProblem('')
+            setForm({ host: config.host, serial: config.serial, code: '' })
+            setEditing(true)
+          } }, T('printerEdit'))))
     }
 
     // ── the panel ─────────────────────────────────────────────────────────
@@ -2486,7 +2658,7 @@ window.__ModuleLoader__.load({
       var checkedCount = CHECK_KEYS.filter(function (key) { return checks[key] === true }).length
       var cards = workshop.ideas && Array.isArray(workshop.ideas.cards) ? workshop.ideas.cards : []
       var printerLink = printer.view && printer.view.link ? printer.view.link.state : 'unconfigured'
-      var livePrint = printer.view ? printer.view.print : null
+      var livePrint = printer.view && printer.view.link && printer.view.link.state === 'connected' ? printer.view.print : null
       var doneProjects = projects.filter(function (project) { return project.status === 'done' })
 
       var navigate = function (next) {
@@ -2687,7 +2859,7 @@ window.__ModuleLoader__.load({
           setAi(function (current) {
             return Object.assign({}, current, {
               spec: next,
-              source: answer.source || current.source,
+              source: answer.source === 'model' ? 'model' : current.source,
               adjusting: false,
               adjustError: answer.error || '',
               adjustDone: !answer.error
@@ -2970,6 +3142,7 @@ window.__ModuleLoader__.load({
             : h(AiPanel, {
               ai: ai,
               geometry: geometry,
+              nozzleDiameter: livePrint && livePrint.nozzleDiameter,
               onSelect: function (index) { setAi(Object.assign({}, ai, { selected: index })) },
               onLabel: function (label) {
                 patchSpec(function (spec) { return Object.assign({}, spec, { parts: spec.parts.map(function (p,i) {
@@ -2990,6 +3163,9 @@ window.__ModuleLoader__.load({
                 patchSpec(function (spec) { return Object.assign({}, spec, { material: material }) })
               },
               onDownload: function () {
+                if (ai.spec && geometry.mesh) download3mf(ai.spec.name, geometry.mesh)
+              },
+              onDownloadStl: function () {
                 if (ai.spec && geometry.mesh) downloadStl(ai.spec.name, geometry.mesh)
               },
               onSave: function () { workshop.flash(T('aiSaved')) },

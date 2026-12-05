@@ -316,7 +316,6 @@ function registerRoutes(ctx, link) {
           link.start()
           return json(link.status())
         }
-        // Saving a configuration: the panel always sends all three fields.
         return json(await link.save({
           host: body?.host,
           serial: body?.serial,

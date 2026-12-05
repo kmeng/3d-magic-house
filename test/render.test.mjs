@@ -35,8 +35,8 @@ function makeNode(type) {
   if (type !== 'canvas') return { style: {}, width: 0, height: 0 }
   const context = {
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', shadowColor: '', shadowBlur: 0,
-    drawImage(image, x, y) { record('magic-pet', 'sprite', [x, y]) },
-    setTransform() {}, clearRect() {},
+    drawImage(image, x, y) { record('magic-pet', 'sprite', [x, y, this.transform]) },
+    setTransform(...transform) { this.transform = transform }, clearRect() {},
     beginPath() {}, closePath() {},
     moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {}, fillRect() {},
     save() {}, restore() {}, translate() {}, rotate() {}, fillText() {},
@@ -201,7 +201,7 @@ const printerView = {
   link: { state: 'connected', detail: '已连上 192.168.1.42', since: '' },
   print: {
     state: 'running', progress: 63, remainingMinutes: 12, layer: 30, layers: 48,
-    nozzle: 219.4, nozzleTarget: 220, bed: 60.1, bedTarget: 60, chamber: 31,
+    nozzle: 219.4, nozzleDiameter: 0.4, nozzleTarget: 220, bed: 60.1, bedTarget: 60, chamber: 31,
     job: '乌龟存钱罐', wifi: '-52dBm', error: 0, speedMagnitude: 166, speedLevel: 3, updatedAt: '',
   },
   reports: 7,
@@ -260,7 +260,14 @@ class FakeBlob {
     this.type = options && options.type ? options.type : ''
   }
 }
+let animationId = 0
+const animationFrames = new Map()
 const sandbox = {
+  requestAnimationFrame(callback) {
+    animationFrames.set(++animationId, callback)
+    return animationId
+  },
+  cancelAnimationFrame(id) { animationFrames.delete(id) },
   console,
   Image: class {
     naturalWidth = 3072
@@ -271,7 +278,7 @@ const sandbox = {
     }
   },
   Blob: FakeBlob,
-  atob, TextDecoder,
+  atob, TextDecoder, TextEncoder,
   URL: {
     createObjectURL: (blob) => { sandbox.__lastBlob = blob; return 'blob:fake' },
     revokeObjectURL: () => {},
@@ -429,6 +436,19 @@ if ((canvasDraw.byId['magic-canvas'] || 0) !== 0) throw new Error('the overview 
 assert.ok(canvasDraw.ops.some(op => op.kind === 'sprite' && op.style[0] === 0 && op.style[1] === 256))
 console.log('PASS overlay: five tabs, hero with the dancing pet, stats, device mini with a live ring')
 
+const firstDanceFrame = canvasDraw.ops.length
+for (let now = 0; now < 31000; now += 50) {
+  const callbacks = [...animationFrames.values()]
+  animationFrames.clear()
+  for (const draw of callbacks) draw(now)
+}
+const poses = canvasDraw.ops.slice(firstDanceFrame).filter(op => op.kind === 'sprite').map(op => op.style[2])
+assert.ok(poses.some(pose => pose[0] < 0), 'the spin must turn past edge-on')
+assert.ok(poses.some(pose => Math.abs(pose[1]) > 0.05), 'some moves must tilt')
+assert.ok(new Set(poses.map(pose => Math.round(pose[4]))).size > 10, 'some moves must step sideways')
+assert.ok(new Set(poses.map(pose => Math.round(pose[5]))).size > 10, 'some moves must lift off the ground')
+console.log('PASS Jumpy changes choreography over multiple phrases at print speed')
+
 // ── design page ──────────────────────────────────────────────────────────
 const beforeDrawing = canvasDraw.byId['magic-canvas'] || 0
 view = await goTab('设计')
@@ -529,11 +549,38 @@ if (posts.at(-1).state.projects.find(project => project.spec).spec.material !== 
   throw new Error('switching material did not reach the stored spec')
 }
 
+function readModel3mf(download) {
+  assert.match(download.download, /\.3mf$/)
+  assert.equal(download.blob.type, 'model/3mf')
+  const zip = Buffer.concat(download.blob.parts.map(part => Buffer.from(part)))
+  const files = new Map()
+  let offset = 0
+  while (zip.readUInt32LE(offset) === 0x04034b50) {
+    const length = zip.readUInt32LE(offset + 18)
+    const nameLength = zip.readUInt16LE(offset + 26)
+    const name = zip.toString('utf8', offset + 30, offset + 30 + nameLength)
+    offset += 30 + nameLength
+    files.set(name, zip.toString('utf8', offset, offset + length))
+    offset += length
+  }
+  assert.deepEqual([...files.keys()], ['[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model'])
+  return files.get('3D/3dmodel.model')
+}
+
+const download3mf = buttons('下载 3MF')[0]
+assert.ok(download3mf && !download3mf.props.disabled && download3mf.props['data-variant'] === 'primary')
+download3mf.props.onClick()
+const model = readModel3mf(downloads.at(-1))
+assert.match(model, /unit="millimeter"/)
+assert.match(model, /<triangle v1="\d+" v2="\d+" v3="\d+"\/>/)
+assert.match(out.join('\n'), /喷嘴直径 Ø 0.4 mm/)
+console.log('PASS geometry-only 3MF is the primary export and shows the reported 0.4 mm nozzle')
+
 // Export: the STL must be a well-formed binary mesh.
 const download = buttons('下载 STL')[0]
 if (!download || download.props.disabled) throw new Error('no validated STL download button')
 download.props.onClick()
-const stlFile = downloads[0]
+const stlFile = downloads.at(-1)
 if (!stlFile || !/\.stl$/.test(stlFile.download)) throw new Error('the STL download never started')
 const stlSize = stlFile.blobSize
 if (stlSize === undefined || (stlSize - 84) % 50 !== 0 || stlSize < 500) throw new Error('the STL byte length is wrong: ' + stlSize)
@@ -577,6 +624,9 @@ expectAll(view, [
 
 assert.ok(view.includes('60 × 40 × 16 mm'))
 assert.ok(canvasDraw.byId['community-preview'] >= 28)
+buttons('保存 3MF')[0].props.onClick()
+const trayModel = readModel3mf(downloads.at(-1))
+assert.match(trayModel, /<vertex x="-?\d[^"]*" y="-?\d[^"]*" z="-?\d[^"]*"\/>/)
 buttons('保存 STL')[0].props.onClick()
 assert.deepEqual(Buffer.from(downloads.at(-1).blob.parts[0]), tray)
 buttons('投稿说明')[0].props.onClick()
@@ -644,6 +694,22 @@ if (JSON.stringify(posts.at(-1)) !== JSON.stringify({ action: 'disconnect' })) {
 }
 console.log('PASS printer: console shows job, ring, temperatures and layers; disconnect posts no secret')
 
+buttons('修改')[0].props.onClick()
+await renderTree(root, out)
+const hostField = hosts.find(entry => entry.type === 'input' && entry.props.value === printerView.config.host)
+assert.ok(hostField)
+assert.ok(hosts.some(entry => entry.type === 'input' && entry.props.value === printerView.config.serial))
+assert.ok(hosts.some(entry => entry.type === 'input' && entry.props.type === 'password' &&
+  entry.props.value === '' && entry.props.placeholder.includes('留空')))
+hostField.props.onChange({ target: { value: '192.168.1.55' } })
+await renderTree(root, out)
+buttons('保存并连接')[0].props.onClick()
+await renderTree(root, out)
+assert.equal(JSON.stringify(posts.at(-1)), JSON.stringify({
+  host: '192.168.1.55', serial: printerView.config.serial, accessCode: ''
+}))
+console.log('PASS printer address can be changed without re-entering the serial or access code')
+
 // ── idea card → design bridge ────────────────────────────────────────────
 view = await goTab('灵感')
 const startCard = buttons('开始做这个')[0]
@@ -705,8 +771,16 @@ let keyView = await reopenKeychain()
 assert.ok(keyView.includes('Ø 5 mm · R 0 mm'))
 assert.ok(keyView.includes('4.4 cm³'))
 const beforeEdit = exportKeychain()
-const field = hosts.find(e => e.props.className === 'mh-adjustField')
-field.props.onKeyDown({ key: 'Enter', target: { value: keychainInstruction } })
+hosts.find(e => e.props.className === 'mh-adjustField')
+  .props.onKeyDown({ key: 'Enter', target: { value: '改成圆角' } })
+await renderTree(root, out)
+assert.ok(out.includes('已按你的要求修改'))
+assert.ok(out.includes('Ø 5 mm · R 3 mm'))
+const roundedEdit = exportKeychain()
+assert.deepEqual(posts.at(-1).state.projects.find(item => item.id === created.id).spec.parts,
+  [{ ...oldPart, holeDiameter: 5, cornerRadius: 3 }])
+hosts.find(e => e.props.className === 'mh-adjustField')
+  .props.onKeyDown({ key: 'Enter', target: { value: keychainInstruction } })
 await renderTree(root, out)
 assert.ok(out.includes('已按你的要求修改'))
 const afterEdit = exportKeychain()
@@ -762,6 +836,10 @@ function checkPlate(bytes, diameter, radius, glyphs) {
 checkPlate(beforeEdit, 5, 0, [
   ['111','100','110','100','100'], ['110','101','101','101','110'], ['111','100','110','100','111'],
 ])
+checkPlate(roundedEdit, 5, 3, [
+  ['111','100','110','100','100'], ['110','101','101','101','110'], ['111','100','110','100','111'],
+])
+console.log('PASS 改成圆角 adds four R3 arcs without changing the hole or lettering')
 checkPlate(afterEdit, 7, 4, [
   ['101','111','111','111','101'], ['010','101','101','101','010'],
   ['101','101','101','101','010'], ['010','101','111','101','101'],
