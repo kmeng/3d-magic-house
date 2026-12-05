@@ -5,31 +5,23 @@
 
 A five-step 3D-printing workshop for a child, as a [DeepSeek Harness](https://github.com/deepseek-ai/dsh) plugin. It lives in the left sidebar and walks a kid from *"what should I make"* to *"look, it's done, I got a star"* on a **Bambu Lab P2S**.
 
-![Overview](docs/overview.png)
-
-> ⚠️ The panel is a workshop, not a slicer. It never slices, never starts a print, and never talks to Bambu's cloud.
-
 [中文说明 →](README.zh.md)
 
-## Jumpy, the pet
+## Jumpy, the printing companion
 
-**Jumpy** (跳跳) is a red panda cub with a turquoise neckerchief. It tilts its head when idle, kicks to the beat during a print, curls around its striped tail when paused, lowers its ears on error, and claps to celebrate a finished print. Tap it to see it touch a paw to its cheek or use **Bigger / Smaller** to see it at 1.75×.
+![Jumpy demonstrating dance moves from the current plugin](docs/jumpy-dance.gif)
 
-The printer speed controls the dance tempo. The idle head turn, dancing kick and celebratory clap each play a sequence of twelve drawings registered to the same ground line.
+**Jumpy** (跳跳) is the red panda on the Overview page. While a print is running, Jumpy shuffles through **12 dance moves**: bounce, sway, twist, jump, spin, tiptoe, sidestep, bow, moonwalk, squat, pendulum swing and zigzag. Each round plays all 12 before reshuffling. The demo shows them in sequence.
 
-Under the pet, a **rhythm strip** makes the link visible: the beat pips march on every beat that moves the body, a bar fills with the printer's speed mode, and the live rate reads `N Hz`.
+The printer's speed mode sets the tempo. The strip below Jumpy shows the beat, speed mode and live beat rate. Jumpy curls up when a print pauses, lowers its ears on an error and claps when a print finishes. Tap Jumpy to see its reaction, or use **Bigger / Smaller** to change its size. The panel respects the system's reduced-motion preference.
 
-There is no accelerometer involved — macOS exposes none to a browser page — so the shake is derived from the printer's own telemetry (state, progress, layer changes) rather than the desk's actual vibration. Motion respects `prefers-reduced-motion`.
+## AI modelling, colours, materials and export
 
-## AI modelling, colours, materials, STL
-
-Pressing **让 AI 帮我建模** on an idea card (or the idea wheel) no longer leaves the panel. It creates the project, opens **Design** and asks the host to model the idea:
+Choose **让 AI 帮我建模** on an idea card or the idea wheel to create a project and model it in the **Design** page.
 
 - The host accepts bounded JSON parameters or up to four constructive solid geometry operations. Keychains, cups, and shades use fixed templates that calculate hole placement, wall thickness, and floor thickness. A failed model response falls back to a local template or an editable base shape, with its source shown in the panel.
-- The geometry engine evaluates union and subtraction, then checks for a single closed solid seated on the bed and inside the 256 mm build volume. The preview and binary STL use the same evaluated surface. If an older design fails validation, it remains available to regenerate.
-- Colours and material stay with the project. Binary STL carries the geometry. Both AI designs and manually sized shapes can be exported for slicing in Bambu Studio.
-
-![The AI result](docs/ai.png)
+- The geometry engine evaluates union and subtraction, then checks for a single closed solid seated on the bed and inside the 256 mm build volume. The preview and both 3MF and STL exports use the same evaluated surface. If an older design fails validation, it remains available to regenerate.
+- AI designs and manually sized shapes export geometry as 3MF by default, with STL also available. Colours and material stay with the plugin project. Import the 3MF into Bambu Studio to slice with the active printer, nozzle and process presets.
 
 ## Five pages, one job each
 
@@ -40,8 +32,8 @@ The panel is split the way slicers and printer hosts split their work — Bambu 
 | **Overview** | Dashboard: the project in progress, a live progress ring with nozzle/bed readouts, the next step to take, and the finished prints with the star total. |
 | **Ideas** | Spin a wheel of *subject × job × limit* (dinosaur / it must glow / smaller than a hand), or pick one of ten curated kid-sized projects, filterable by difficulty. Every card carries rough time, rough grams, three steps **and a suggested shape and size** — pressing *Start this one* creates the project, makes it the current one and opens Design with that size already seeded. |
 | **Design** | A hand-written 3D view, framed on the model and expandable to most of the window. Drag to rotate, scroll to zoom, choose box / cylinder / sphere / cone / ring, set length × width × height; volume, a solid-PLA weight guess and an oversized warning update live, and *Use this size* stores it on the project. When the current project came from an idea card, the card's three steps sit above the viewport. While a job runs, the printed height is drawn as a glowing plane. |
-| **Projects** | The board: idea → design → printing → done, one click per stage, Done earning a star. Plus the six-item pre-print checklist and four safety rules. |
-| **Printer** | LAN address + serial + access code, then a read-only device console: progress ring, remaining minutes, layer count, nozzle / bed / chamber temperatures and the job name. |
+| **Projects** | Move ideas through design, printing and completion, earn stars, and use the pre-print checklist. Preview community models and export them as 3MF or STL. |
+| **Printer** | Enter the LAN address, serial and access code once. After a disconnect, the plugin can find the new address from LAN announcements for that serial. You can also edit the address alone. The device console shows progress, layers, temperatures, job name and the reported nozzle diameter. |
 
 Anything in step 1 or 2 can be handed to a conversation with one click: the prompt is built from the card or from the exact 3D dimensions, so the model starts from "256 × 256 × 256 mm, 0.4 mm nozzle, PLA" instead of guessing.
 
@@ -59,10 +51,10 @@ A saved printer configuration reconnects on the next start.
 
 ## Connect the printer (LAN only)
 
-On the printer screen: **Settings → Network → LAN Only mode**. Note the **IP** and **serial number** on that page, tap **Access Code** and copy the code. Enter all three in step 4.
+On the printer screen: **Settings → Network → LAN Only mode**. Note the **IP** and **serial number** on that page, tap **Access Code** and copy the code. Enter all three on the **Printer** page.
 
 - Transport: MQTT over TLS on port 8883, user `bblp`, topic `device/<serial>/report`.
-- The only thing ever published is one `pushall` status request. There is no code path that starts, pauses, cancels or rewrites a print.
+- The plugin sends a `pushall` status request when it subscribes after connecting. Printing and slicing are handled in Bambu Studio.
 - Firmware newer than early 2025 may reject unsigned commands; status pushes usually still arrive. If nothing arrives, enable **Developer mode** too.
 - The access code is stored in plain text in `data/printer.json` with `0600` permissions. It is never returned by a route and never printed by a tool. Delete the file to forget it.
 
